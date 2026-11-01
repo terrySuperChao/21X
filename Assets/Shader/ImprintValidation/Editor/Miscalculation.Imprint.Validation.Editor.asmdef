@@ -1,0 +1,1 @@
+{"name": "Miscalculation.Imprint.Validation.Editor", "references": ["Miscalculation.Imprint.Runtime", "Miscalculation.Imprint.Editor", "Miscalculation.Imprint.Demo", "Miscalculation.Imprint.DebugConsole", "Miscalculation.Imprint.Validation", "Miscalculation.Motion.Common", "Unity.TextMeshPro", "Unity.ugui"], "includePlatforms": ["Editor"]}

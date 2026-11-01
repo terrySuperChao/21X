@@ -1,0 +1,1 @@
+{"name": "Miscalculation.Imprint.Editor", "references": ["Miscalculation.Imprint.Runtime", "Unity.ugui"], "includePlatforms": ["Editor"]}

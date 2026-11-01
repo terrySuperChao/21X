@@ -1,0 +1,1 @@
+{"name": "Miscalculation.Imprint.DebugConsole", "references": ["Miscalculation.Imprint.Runtime", "Unity.ugui", "Unity.TextMeshPro", "Miscalculation.Imprint.Demo"]}

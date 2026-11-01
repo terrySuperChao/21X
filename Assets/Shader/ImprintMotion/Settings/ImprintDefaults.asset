@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0b5cfe96f770af04b9743a82dc8aa8d8, type: 3}
+  m_Name: ImprintDefaults
+  m_EditorClassIdentifier: 
+  parameters:
+    backgroundEnabled: 1
+    qualityEnabled: 1
+    flowEnabled: 1
+    cornerEnabled: 1
+    reducedMotion: 0
+    backgroundPeriod: 6
+    backgroundAmplitude: 0.9
+    backgroundOpacity: 1
+    purplePeriod: 3
+    purpleStrength: 0.21
+    orangePeriod: 6
+    orangeDuration: 1.5
+    orangeStrength: 0.3
+    orangeBreathPeriod: 3
+    orangeBreathStrength: 0.3
+    fullInterval: 6
+    halfInterval: 9
+    flowDuration: 0.5
+    flowStrength: 1
+    halfStrength: 0.3
+    flowWidth: 0.18
+    snapDuration: 0.32
+    snapScale: 0.055
+    contactHold: 0.035
+    contactCompression: 0.065
+    starDuration: 0.52
+    starBurstTime: 0.06
+    starOvershoot: 1.1
+    starScale: 1.2
+    starOpacity: 1
+    returnDuration: 0.28
+    starOutlineStrength: 1.5
+    starShortStrength: 0.5
+    starLongStrength: 0.5
+    starSparkStrength: 1
+    starSparkDelay: 0.21
+    hoverAngle: 3
+    hoverDuration: 0.3
+    filterHoverScale: 1.05
+    turnDuration: 0.6
+    curlRadius: 0.24
+    cornerEnter: 0.12
+    cornerAmount: 1
+    cornerWindInterval: 9
+    cornerWindDuration: 1
+    cornerWindAmount: 0.45
+    cornerWindAngle: 9
+    cornerWindScale: 0.06

@@ -1,0 +1,79 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c7a1945ccf604d941b9975b38e8b91c8, type: 3}
+  m_Name: ImprintArt
+  m_EditorClassIdentifier: 
+  sprites:
+  - {fileID: 21300000, guid: 88bc710304fe90848ad33ef1257e1c2c, type: 3}
+  - {fileID: 21300000, guid: 543b8548b2ce6f44cb557a9b07dba0f4, type: 3}
+  - {fileID: 21300000, guid: e548d6acb5dbefb4592506a9055d1dfa, type: 3}
+  - {fileID: 21300000, guid: de1b6e13200ca7949a34657dcaebce2a, type: 3}
+  - {fileID: 21300000, guid: f6b4d5fc27ec2244fa48963cde0c1d4e, type: 3}
+  - {fileID: 21300000, guid: 93f29727a915055498c91aba212ecef6, type: 3}
+  - {fileID: 21300000, guid: ca71f5a6c5d056144998566ce780da75, type: 3}
+  - {fileID: 21300000, guid: 56c4e46dce86487499d0594b2d6ed96a, type: 3}
+  - {fileID: 21300000, guid: 63e09396bf6e98342b93dae517aff923, type: 3}
+  - {fileID: 21300000, guid: 98cfd6015aca5d74ca810f17957c164c, type: 3}
+  - {fileID: 21300000, guid: 437446af90858f440bcf963dcb1807b1, type: 3}
+  - {fileID: 21300000, guid: 699ee4630f82e534488e986eac8e36ba, type: 3}
+  - {fileID: 21300000, guid: 53242a3d866590a45aa5153b594fd3c0, type: 3}
+  - {fileID: 21300000, guid: c0febbb79207ad149ad6d3051fd6df53, type: 3}
+  - {fileID: 21300000, guid: 24d7d3d65ee3cdd4aa9f22d35e828a85, type: 3}
+  - {fileID: 21300000, guid: f77a9af62b3cd6b46b0b54784586ec8d, type: 3}
+  - {fileID: 21300000, guid: 6ef3ec26cce04bb4881b31c788148600, type: 3}
+  - {fileID: 21300000, guid: 3e4057f8a0422564fa466a867f5c4895, type: 3}
+  - {fileID: 21300000, guid: 9e2b986cdd5a6a54eb2ec2ffadfde930, type: 3}
+  - {fileID: 21300000, guid: 2165959afd16de44c8d3655213d8a33b, type: 3}
+  - {fileID: 21300000, guid: d0694b97e8ea9a241ab31906923f812d, type: 3}
+  - {fileID: 21300000, guid: 1355b42e9f5b998439a4ceaca9aea313, type: 3}
+  - {fileID: 21300000, guid: 512b7daa0b992554ea2fbf81b8356016, type: 3}
+  - {fileID: 21300000, guid: 49f33e6849ae34f40bf555e3ae2bf050, type: 3}
+  - {fileID: 21300000, guid: dc05216e5f457764d941723d899263c7, type: 3}
+  - {fileID: 21300000, guid: 16d116b3559b83e4bb630546f56b17ca, type: 3}
+  - {fileID: 21300000, guid: 9f2a21716e06f8748ab4ab65820622d1, type: 3}
+  - {fileID: 21300000, guid: 998b528b49945a445b5d76fd674320c1, type: 3}
+  - {fileID: 21300000, guid: 130d025b1c91d2e46819bef5b33856bc, type: 3}
+  - {fileID: 21300000, guid: 01bbceb9450bac248af482770195bf49, type: 3}
+  - {fileID: 21300000, guid: 502480f2e59f8eb49a5d1f6e103bcbec, type: 3}
+  - {fileID: 21300000, guid: f0c2731b595e0a0498bdc4105afb2607, type: 3}
+  - {fileID: 21300000, guid: e773026b95ae8a54d9d6baf3ec27fcfc, type: 3}
+  - {fileID: 21300000, guid: c80e20efe08c45e478129c5b1f4bbe7a, type: 3}
+  - {fileID: 21300000, guid: 1903f831907fe27498b70db9690198ce, type: 3}
+  - {fileID: 21300000, guid: 6eb4d865bd267964aa547feb98eb4320, type: 3}
+  - {fileID: 21300000, guid: b56861ff3e2da514f911a4c3a38c3740, type: 3}
+  - {fileID: 21300000, guid: fd10b7a78f7c89a4eba7cacdcac0e96e, type: 3}
+  - {fileID: 21300000, guid: b716fc4633cf8984abfd5233eefa3625, type: 3}
+  - {fileID: 21300000, guid: ceab2ed5abd47ba44927b56decb35f9b, type: 3}
+  - {fileID: 21300000, guid: 89780a5084e18424aa66de1239d0dcf1, type: 3}
+  - {fileID: 21300000, guid: 670230471da17134bac92d85955ec6c7, type: 3}
+  - {fileID: 21300000, guid: 75a6a7df439dbf142b2f12bf5567f3cc, type: 3}
+  - {fileID: 21300000, guid: 4755a04d627149c4ab03ffe805d1a633, type: 3}
+  - {fileID: 21300000, guid: bd4a2563325b3594a9bda3b9fe40345a, type: 3}
+  - {fileID: 21300000, guid: f461912724fa80e4a8d796ff067ef89a, type: 3}
+  - {fileID: 21300000, guid: 7e2db05db6081a847aaf7d66678531ad, type: 3}
+  - {fileID: 21300000, guid: ae153b1ece366924e9afb32e5a2645ae, type: 3}
+  - {fileID: 21300000, guid: b70b4539a4f5ffa4384a2d79f2392c69, type: 3}
+  - {fileID: 21300000, guid: de5f37ab04ca46f4c866a9cfabe687d2, type: 3}
+  - {fileID: 21300000, guid: d6485d6bc34fc4542877d850d29c9e63, type: 3}
+  - {fileID: 21300000, guid: 6874af55edb60314883efa4cf3d0962b, type: 3}
+  - {fileID: 21300000, guid: 34e79dd58f4e01049be6185921ed5e38, type: 3}
+  - {fileID: 21300000, guid: 0223a2394099fc64685b0cf3bf594d42, type: 3}
+  - {fileID: 21300000, guid: 57980aff74ff76c4883d93dc50318b0a, type: 3}
+  - {fileID: 21300000, guid: 094d41ccd88887648b7a0edd87d88d57, type: 3}
+  - {fileID: 21300000, guid: 46e56a10c235c494a9d4a03e62421bac, type: 3}
+  - {fileID: 21300000, guid: daf98781e91918842a27649e2bc53125, type: 3}
+  - {fileID: 21300000, guid: 0ad79168873732141a4f33675956b803, type: 3}
+  - {fileID: 21300000, guid: 997c0d41f0804004f9948841abcf421e, type: 3}
+  effectMaterial: {fileID: 2100000, guid: 43dffec951166eb408117c56df4ff29c, type: 2}
+  flowArrival: {fileID: 2800000, guid: 93176769b69d8d443b5df08c6557922e, type: 3}
+  cornerHoverAtlas: {fileID: 2800000, guid: d79439a3b4fb5634f9df40dd4174626f, type: 3}
+  contentHash: imprint-art-20261028-nine-cel

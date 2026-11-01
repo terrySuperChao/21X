@@ -1,0 +1,1 @@
+{"name": "Miscalculation.Imprint.Tests.PlayMode", "references": ["Miscalculation.Imprint.Runtime", "Unity.ugui"], "optionalUnityReferences": ["TestAssemblies"], "includePlatforms": []}
