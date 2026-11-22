@@ -2359,7 +2359,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &5292710765034731293
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2933,11 +2933,35 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 2211025897814303776}
     m_Modifications:
+    - target: {fileID: 739908471957568466, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 739908471957568466, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1893888976419555554, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 1893888976419555554, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 2065977178095356558, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
       propertyPath: m_SizeDelta.x
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 2065977178095356558, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2982515597267317159, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2982515597267317159, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
       propertyPath: m_SizeDelta.y
       value: 0
       objectReference: {fileID: 0}
@@ -3062,6 +3086,14 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5560733979888792121, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6109814786051975257, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6109814786051975257, guid: 56632a6173406b94f96b0e8a04d69ba9, type: 3}
       propertyPath: m_SizeDelta.y
       value: 0
       objectReference: {fileID: 0}

@@ -435,7 +435,8 @@ namespace Miscalculation.Motion.DebugConsole
             if (Page == GlobalMotionPage.BattleDeal) return "战斗发牌参数";
             return "关卡交互参数";
         }
-        void Request(GlobalMotionCommand command) { CommandRequested?.Invoke(command); }
+        /// <summary>业务侧也可直接触发；只是往 CommandRequested 抛指令，真正播动画由订阅方负责。</summary>
+        public void Request(GlobalMotionCommand command) { CommandRequested?.Invoke(command); }
         void Changed() { Dirty = true; try { common.Validate(); levelDeal.ClampInPlace(); battleDeal.ClampInPlace(); levelInteraction.Validate(); ProfilesChanged?.Invoke(); SetStatus("参数已应用到当前运行，尚未保存。", false); } catch (Exception e) { SetStatus(e.Message, true); } RefreshValues(); }
         void RefreshValues()
         {
