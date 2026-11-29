@@ -8,6 +8,8 @@ public class BarrierPoker : MonoBehaviour
     public GameObject rank;
     public GameObject suit;
     public GameObject selected;
+    public GameObject face;
+    public GameObject back;
 
     private IPoker _poker;
     // Start is called before the first frame update
@@ -34,5 +36,10 @@ public class BarrierPoker : MonoBehaviour
         ImageUnit.loadSuitImage(this.suit, this._poker, isActive);
         ImageUnit.loadRankImage(this.rank, this._poker, isActive);
         ImageUnit.loadCareerImage(this.career, this._poker, isActive);
+    }
+
+    public void setFace() {
+        this.back.SetActive(false);
+        this.face.SetActive(true);
     }
 }

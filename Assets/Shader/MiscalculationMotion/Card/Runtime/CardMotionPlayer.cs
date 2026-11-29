@@ -530,6 +530,9 @@ namespace Miscalculation.Motion.Card
             float flightDurationMs,
             float landDurationMs)
         {
+            // Unity Euler angles wrap at 360 degrees. Use the nearby equivalent
+            // landing angle before computing the flight's turn and its angular velocity.
+            settledRotation = fromRotation + Mathf.DeltaAngle(fromRotation, settledRotation);
             float inertia = Mathf.Max(0f, angularInertiaDeg);
             float airTerminalDelta = -Mathf.PI * spinDeg * 0.35f * spinSign;
             float naturalTerminalDelta = (settledRotation - fromRotation) * terminalProgressSlope

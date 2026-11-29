@@ -1,12 +1,7 @@
-//�ƶ�
-using Google.Protobuf.Collections;
-using Google.Protobuf.WellKnownTypes;
+//关卡
 using Pb;
 using System;
 using System.Collections.Generic;
-using System.Drawing;
-using Unity.VisualScripting;
-using UnityEngine;
 
 public class BarrierDealPoker {
     public BarrierDealType type;

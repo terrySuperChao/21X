@@ -386,6 +386,8 @@ MonoBehaviour:
   rank: {fileID: 368563241410570613}
   suit: {fileID: 2906898967758793593}
   selected: {fileID: 3799530752051133711}
+  face: {fileID: 4806982327130248129}
+  back: {fileID: 6101821351386869872}
 --- !u!1 &5846221373682165196
 GameObject:
   m_ObjectHideFlags: 0
