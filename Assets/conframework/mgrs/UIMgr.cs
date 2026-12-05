@@ -93,7 +93,6 @@ public class UIMgr : Singleton<UIMgr>
                 baseView.afterShow();
             }
 
-            //ɾ��ͬһ����
             string deleteName = "";
             foreach (var key in this._mapViews.Keys)
             {

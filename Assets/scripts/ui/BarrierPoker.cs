@@ -1,3 +1,4 @@
+using Miscalculation.CharacterLobby;
 using UnityEngine;
 
 public class BarrierPoker : MonoBehaviour
@@ -22,7 +23,7 @@ public class BarrierPoker : MonoBehaviour
         else {
             this.logo.SetActive(false);
         }
-        this.setSelected(false); 
+        this.setSelected(false);
     }
 
     public IPoker getPoker()
@@ -41,5 +42,20 @@ public class BarrierPoker : MonoBehaviour
     public void setFace() {
         this.back.SetActive(false);
         this.face.SetActive(true);
+    }
+
+    public void setLobbySceneItem(LobbyController controller) {
+        this.addLobbySceneItem(this.logo, controller);
+        this.addLobbySceneItem(this.career, controller);
+        this.addLobbySceneItem(this.rank, controller);
+        this.addLobbySceneItem(this.suit, controller);
+        this.addLobbySceneItem(this.selected, controller);
+        this.addLobbySceneItem(this.face, controller);
+    }
+
+    private void addLobbySceneItem(GameObject gameObject, LobbyController controller) {
+        LobbySceneItem item = gameObject.AddComponent<LobbySceneItem>();
+        item.target = gameObject.GetComponent<UnityEngine.UI.Image>();
+        item.controller = controller;
     }
 }

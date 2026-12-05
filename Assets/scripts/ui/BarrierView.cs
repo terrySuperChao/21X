@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using Miscalculation.CharacterLobby;
 using Miscalculation.Motion.Card;
 using Miscalculation.Motion.DebugConsole;
 using Unity.VisualScripting;
@@ -21,6 +22,9 @@ public class BarrierView : MonoBehaviour, IBaseView
     public GameObject levelHand;
     public GameObject console;
     public GameObject modeContainer;
+
+    public GameObject windowShadow;
+    public LobbyController controller;
     public void init()
     {
         GameMessage.Instance.clearCacheMessage();
@@ -190,6 +194,7 @@ public class BarrierView : MonoBehaviour, IBaseView
             IPoker poker = pokers[i];
             GameObject gameObject = sequence.cards[i].gameObject;
             gameObject.GetComponent<BarrierPoker>().loadPokerRes(poker);
+            gameObject.GetComponent<BarrierPoker>().setLobbySceneItem(controller);
         }
     }
 
@@ -516,5 +521,12 @@ public class BarrierView : MonoBehaviour, IBaseView
     public void onPopClick()
     {
         UIMgr.Instance.showView("PopView");
+    }
+
+    public void onSwitchLight()
+    {
+        bool lampOn = this.controller.Current.lampOn;
+        this.windowShadow.SetActive(lampOn);
+        this.controller.SetLamp(!lampOn);
     }
 }
