@@ -1,0 +1,5 @@
+{
+  "name": "Miscalculation.BattleUI.Validation.Editor",
+  "references": ["Miscalculation.BattleUI.Validation", "Miscalculation.BattleUI", "Miscalculation.Motion.Card", "Unity.TextMeshPro"],
+  "includePlatforms": ["Editor"]
+}

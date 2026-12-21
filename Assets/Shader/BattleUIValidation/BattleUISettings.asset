@@ -1,0 +1,121 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c0af6051289fcd42ab04d7fd3b38922, type: 3}
+  m_Name: BattleUISettings
+  m_EditorClassIdentifier: 
+  values:
+    schemaVersion: 1
+    motionVersion: 1.0.50
+    algorithmVersion: battle-table-v1
+    hover: 80
+    press: 60
+    release: 100
+    cardColor: 120
+    point: 175
+    underline: 190
+    resource: 260
+    statTextDuration: 300
+    statTextHold: 300
+    statTextRise: 30
+    damageTextDuration: 360
+    damageTextHold: 300
+    damageTextScale: 3
+    open: 145
+    close: 155
+    spark: 70
+    flameRise: 135
+    flameFps: 12
+    warm: 1
+    warmFall: 110
+    sparkFlight: 360
+    sparkSpread: 90
+    sparkStrength: 1.5
+    shadowInterval: 30
+    shadowDuration: 1700
+    shadowStrength: 0.9
+    iceInterval: 9
+    iceDuration: 3200
+    iceTravel: 9
+    circleDuration: 600
+    circleWidth: 3
+    circleFeather: 0.5
+    circleTaper: 30
+    circlePadX: 0
+    circlePadY: 0
+    circleColor: '#690A0E'
+    deal:
+      schemaVersion: 1
+      motionVersion: 1.0.3
+      algorithmVersion: card-deal-v1.0.3-contact-friction-targeted-sequence
+      profileId: card.battle.default
+      name: "\u5229\u843D\u8D4C\u684C"
+      draw:
+        anticipationMs: 90
+        liftPx: 60
+        shadowPx: 25
+      flight:
+        durationMs: 300
+        arcPx: 90
+        lateralPx: 30
+        startRotationDeg: 9
+        spinDeg: 9
+        startScale: 0.9
+        easing: easeOutCubic
+      land:
+        durationMs: 300
+        squashX: 0.9
+        squashY: 1.06
+        overshoot: 1.014
+        slidePx: 30
+        scatterXPx: 9
+        scatterYPx: 6
+        rotationJitterDeg: 3
+        angularInertiaDeg: 2.8
+        impactHoldMs: 10
+        tableNudgePx: 2.2
+      flip:
+        mode: afterLand
+        style: centerFold
+        durationMs: 210
+        midpointHoldMs: 20
+        minScaleX: 0.045
+        skewDeg: 4.5
+        liftPx: 11
+        cornerSizePx: 22
+        flightStart: 0.6
+        easing: easeInOutSine
+      sequence:
+        dealGapMs: 90
+        revealGapMs: 190
+        npcThinkMs: 355
+        inputUnlockMs: 42
+      layout:
+        handSpacingPx: 166
+        reflowStartSpacingPx: 56
+        fanAngleDeg: 0.75
+        reflowMs: 190
+        maxSpanPx: 850
+      effects:
+        dustCount: 7
+        dustVariation: 0.65
+        dustSpreadPx: 46
+        dustLiftPx: 18
+        dustOpacity: 0.38
+        dustDurationMs: 420
+      audio:
+        master: 0.72
+        swoosh: 0.58
+        land: 0.72
+        flip: 0.62
+        pitch: 1
+        variation: 0.08
+        timingOffsetMs: 0

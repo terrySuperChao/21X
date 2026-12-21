@@ -11,12 +11,12 @@ public class GameDataMgr : Singleton<GameDataMgr>
 
     public GameData newGameData() {
         GameData gameData = new GameData();
+        gameData.InitSeed = RandomMgr.Instance.getInitSeed();
         gameData.Shop = ShopDataMgr.Instance.newShop();
         gameData.Barrier = BarrierDataMgr.Instance.newBarrier();
         gameData.Player = PlayerDataMgr.Instance.newPlayer();
         gameData.Fight = FightDataMgr.Instance.newFight();
         gameData.Imprint = ImprintDataMgr.Instance.newImprint();
-        gameData.InitSeed = RandomMgr.Instance.getInitSeed();
         return gameData;
     }
 

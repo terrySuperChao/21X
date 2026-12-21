@@ -24,7 +24,7 @@ public class GameReqMgr : Singleton<GameReqMgr>
             for (int j = 0; j < 3; j++)
             {
                 BarrierDealPoker poker = BarrierDataMgr.Instance.dealPoker(type);
-                GameMessage.Instance.addMsg(GameConst.BARRIERVIEW_NEWPOKER, poker);
+                //GameMessage.Instance.addMsg(GameConst.BARRIERVIEW_NEWPOKER, poker);
             }
         }
 
@@ -39,7 +39,7 @@ public class GameReqMgr : Singleton<GameReqMgr>
         {
             BarrierDealType type = typeList[i];
             BarrierDealPoker poker = BarrierDataMgr.Instance.dealPoker(type);
-            GameMessage.Instance.addMsg(GameConst.BARRIERVIEW_NEWPOKER, poker);
+            //GameMessage.Instance.addMsg(GameConst.BARRIERVIEW_NEWPOKER, poker);
         }
         BarrierDataMgr.Instance.setState(BarrierState.dragPoker);
         GamePropertyMgr.Instance.save();

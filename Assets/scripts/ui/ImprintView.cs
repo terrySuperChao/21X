@@ -38,28 +38,9 @@ public class ImprintView : MonoBehaviour, IBaseView
 
     public void afterShow()
     {
-        List<BaseEffectInfo> baseEffectInfos = GameStaticConfigMgr.Instance.getBaseEffectConfig().getBaseEffect();
-        List<TriggerInfo> triggerInfos = GameStaticConfigMgr.Instance.getTriggerConfig().getTrigger();
-        List<IPart> parts = new List<IPart>();
+        // 印记数据统一来自 ImprintDataMgr（零件目录 + 当前装配卡）。
+        List<IPart> parts = ImprintDataMgr.Instance.getParts();
 
-        foreach (BaseEffectInfo part in baseEffectInfos) {
-            if(part.getProfession() == 0 || 
-               part.getProfession() == PlayerDataMgr.Instance.getRoleId())
-            {
-                parts.Add(part);
-            }
-        }
-
-        foreach (TriggerInfo part in triggerInfos)
-        {
-            if(part.getProfession() == 0 || 
-               part.getProfession() == PlayerDataMgr.Instance.getRoleId())
-            {
-                parts.Add(part);
-            }
-        }
-
-        
         for (int i = 0; i < parts.Count; i++) {
             GameObject partGameObject = this.createCardPartObject();
             CardPart cardPart = partGameObject.GetComponent<CardPart>();
@@ -79,7 +60,7 @@ public class ImprintView : MonoBehaviour, IBaseView
         List<RectTransform> baseTargetAreaList = new List<RectTransform>{ this.baseTargetArea1,this.baseTargetArea2,this.baseTargetArea3 };
         List<RectTransform> triggerTargetAreList = new List<RectTransform> { this.triggerTargetArea1, this.triggerTargetArea2, this.triggerTargetArea3 };
 
-        List<IAssembleCard> assembleCards = ImprintDataMgr.Instance.getAssembleCard();
+        List<IAssembleCard> assembleCards = ImprintDataMgr.Instance.getCurrentAssembleCard();
         for (int i = 0; i < assembleCards.Count; i++)
         {
             //基础类
@@ -109,7 +90,7 @@ public class ImprintView : MonoBehaviour, IBaseView
         this.applyShaderParts(parts, assembleCards);
     }
 
-    //把 afterShow 里同一份配置数据（基础类 + 触发类，已按职业过滤）推给着色器版印记控制器，
+    //把 afterShow 里同一份数据（ImprintDataMgr 的零件目录 + 当前装配卡）推给着色器版印记控制器，
     //替换掉原来 ImprintBootstrap 绑定的演示 fixture。已装备的槽位来自 ImprintDataMgr 的装配卡。
     private void applyShaderParts(List<IPart> parts, List<IAssembleCard> assembleCards)
     {

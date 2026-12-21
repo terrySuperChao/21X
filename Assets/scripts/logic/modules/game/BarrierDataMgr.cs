@@ -51,7 +51,6 @@ public class BarrierDataMgr : Singleton<BarrierDataMgr>
         {
             this._otherPokers.Add(this._pokerPile.createPoker(value));
         }
-
         this._pokerPile.init(this._barrier.PokerPile);
     }
 

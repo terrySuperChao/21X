@@ -1,0 +1,5 @@
+{
+  "name": "Miscalculation.BattleUI.Validation",
+  "references": ["Miscalculation.BattleUI", "Miscalculation.Motion.Card", "Miscalculation.Motion.Common", "Miscalculation.Motion.DebugConsole", "Unity.TextMeshPro", "Unity.ugui"],
+  "autoReferenced": true
+}

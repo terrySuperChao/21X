@@ -1,0 +1,5 @@
+{
+  "name": "Miscalculation.BattleUI",
+  "references": ["Miscalculation.Motion.Card", "Unity.ugui"],
+  "autoReferenced": true
+}

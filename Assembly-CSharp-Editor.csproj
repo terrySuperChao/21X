@@ -59,7 +59,7 @@
     <UnityVersion>2022.3.61f1c1</UnityVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Analyzer Include="/Users/terry/.vscode/extensions/visualstudiotoolsforunity.vstuc-1.3.2/Analyzers/Microsoft.Unity.Analyzers.dll" />
+    <Analyzer Include="/Users/terry/.vscode/extensions/visualstudiotoolsforunity.vstuc-1.3.3/Analyzers/Microsoft.Unity.Analyzers.dll" />
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.61f1c1/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.SourceGenerators.dll" />
     <Analyzer Include="/Applications/Unity/Hub/Editor/2022.3.61f1c1/Unity.app/Contents/Tools/Unity.SourceGenerators/Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
@@ -1207,9 +1207,11 @@
     <ProjectReference Include="Miscalculation.HallMotion.Editor.csproj" />
     <ProjectReference Include="Miscalculation.Imprint.Validation.Editor.csproj" />
     <ProjectReference Include="Miscalculation.Motion.LevelSelect.csproj" />
+    <ProjectReference Include="Miscalculation.BattleUI.Validation.Editor.csproj" />
     <ProjectReference Include="Miscalculation.Imprint.Editor.csproj" />
     <ProjectReference Include="Miscalculation.CharacterLobby.Editor.csproj" />
     <ProjectReference Include="Miscalculation.Imprint.DebugConsole.Editor.csproj" />
+    <ProjectReference Include="Miscalculation.BattleUI.Validation.csproj" />
     <ProjectReference Include="Miscalculation.Motion.DebugConsole.Editor.csproj" />
     <ProjectReference Include="Miscalculation.Imprint.Runtime.csproj" />
     <ProjectReference Include="Miscalculation.Motion.DebugConsole.csproj" />
@@ -1221,6 +1223,8 @@
     <ProjectReference Include="Miscalculation.Imprint.Demo.csproj" />
     <ProjectReference Include="Miscalculation.CharacterLobby.DebugConsole.csproj" />
     <ProjectReference Include="Miscalculation.Imprint.Validation.csproj" />
+    <ProjectReference Include="Miscalculation.BattleUI.Editor.csproj" />
+    <ProjectReference Include="Miscalculation.BattleUI.csproj" />
     <ProjectReference Include="Miscalculation.Motion.Card.csproj" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />

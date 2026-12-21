@@ -172,18 +172,44 @@ public class ImageUnit
         switch (poker.getSuit())
         {
             case PokerSuit.diamond:
-                str = "21x_level_icon_09";
+                str = "21x_level_icon_10";
                 break;
             case PokerSuit.heart:
                 str = "21x_level_icon_08";
                 break;
             case PokerSuit.spade:
-                str = "21x_level_icon_10";
+                str = "21x_level_icon_09";
                 break;
             case PokerSuit.club:
                 str = "21x_level_icon_07";
                 break;
         }
         return str;
+    }
+
+    public static void loadModeTitle(GameObject title,IPoker poker)
+    {
+        if (title == null || poker == null)
+        {
+            return;
+        }
+
+        string str = "";
+        switch (poker.getSuit())
+        {
+            case PokerSuit.diamond:
+                str = "奇遇";
+                break;
+            case PokerSuit.heart:
+                str = "休整";
+                break;
+            case PokerSuit.spade:
+                str = "正面冲突";
+                break;
+            case PokerSuit.club:
+                str = "兑换";
+                break;
+        }
+        title.GetComponent<UnityEngine.UI.Text>().text = str;
     }
 }

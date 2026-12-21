@@ -1,0 +1,5 @@
+{
+  "name": "Miscalculation.BattleUI.Editor",
+  "references": ["Miscalculation.BattleUI"],
+  "includePlatforms": ["Editor"]
+}

@@ -103,6 +103,18 @@ public class FightPokerMgr : Singleton<FightPokerMgr>
         return this._players.Find(user => user.getState() == UserState.play);
     }
 
+    // 当前行动者：正常由 turnPlayer 置为 play；若流程被直接从按钮入口（dealPoker / stopDealPoker / totalPokerPoint）
+    // 拉起、状态机还没走到 turnPlayer，则回退到玩家并置为 play，避免 getUserPlaying() 为空导致流程中断。
+    private IUser getActingUser()
+    {
+        IUser user = this.getUserPlaying();
+        if (user != null) return user;
+        if (this._players == null || this._players.Count == 0) return null;
+        user = this._players.Find(item => item != null && !item.isNpc());
+        if (user != null) this.setUserState(user, UserState.play);
+        return user;
+    }
+
     private void userDealPoker(IUser user,int suit = -1) {
         int number = FightDataMgr.Instance.getRemainCards();
         if (number == 0) {
@@ -191,7 +203,8 @@ public class FightPokerMgr : Singleton<FightPokerMgr>
                 break;
             case FightFlowState.dealPoker:
                 {
-                    IUser user = this.getUserPlaying();
+                    IUser user = this.getActingUser();
+                    if (user == null) break;
                     this.userDealPoker(user);
                     this._gameFlow.dealPokerAfter(new DealPokerAfterPara(this._players, user));
                     GameMessage.Instance.addMsg(GameConst.FIGHTFLOWSTATE, FightFlowState.totalPokerPoint);
@@ -199,7 +212,8 @@ public class FightPokerMgr : Singleton<FightPokerMgr>
                 break;
             case FightFlowState.stopDealPoker:
                 {
-                    IUser user = this.getUserPlaying();
+                    IUser user = this.getActingUser();
+                    if (user == null) break;
                     this.setUserState(user, UserState.end);
                     GameMessage.Instance.addMsg(GameConst.STOPDEALPOKER, user);
 
@@ -209,7 +223,8 @@ public class FightPokerMgr : Singleton<FightPokerMgr>
                 break;
             case FightFlowState.totalPokerPoint:
                 {
-                    IUser user = this.getUserPlaying();
+                    IUser user = this.getActingUser();
+                    if (user == null) break;
                     int point = this.getUserHandPokerPoint(user, false);
                     this.setUserState(user, point <= 21 ? UserState.idle : UserState.death);
                     GameMessage.Instance.addMsg(GameConst.TOTALPOKERPOINT, new TotalHandPokerPointPara(user, point));
@@ -389,6 +404,7 @@ public class FightPokerMgr : Singleton<FightPokerMgr>
     {
         IUser player = this._players.Find(user => !user.isNpc());
         IUser npc = this._players.Find(user => user.isNpc());
+        if (player == null || npc == null) return true;
         float playerPoint = this.getUserHandPokerPoint(player, false);
         float npcPoint = this.getUserHandPokerPoint(npc, false);
         if (player.getState() == UserState.death)

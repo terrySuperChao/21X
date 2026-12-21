@@ -1,4 +1,4 @@
-//ÅÆ¶Ñ
+//
 using System.Collections.Generic;
 
 
@@ -6,24 +6,24 @@ public class BarrierPokerPile:BasePokerPile
 {
     public override List<IPoker> preShuffle(List<IPoker> allPoker)
     {
-        List<IPoker> publicPoker = new List<IPoker>(); //¹«¹²ÅÆ
+        List<IPoker> publicPoker = new List<IPoker>(); //
         while (true)
         {
             PokerSuit suit = PokerSuit.spade;
             int j = RandomMgr.Instance.getRangeInt(0, 750);
-            if (j <= 400) //ºÚÌÒ
+            if (j <= 400) //
             {
                 suit = PokerSuit.spade;
             }
-            else if (j <= 500)//ºìÌÒ
+            else if (j <= 500)//
             {
                 suit = PokerSuit.heart;
             }
-            else if (j <= 600)//Ã·»¨
+            else if (j <= 600)//
             {
                 suit = PokerSuit.club;
             }
-            else if (j <= 750)//·½¿é
+            else if (j <= 750)//
             {
                 suit = PokerSuit.diamond;
             }

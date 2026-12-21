@@ -4,13 +4,11 @@ using System.Collections.Generic;
 using Miscalculation.CharacterLobby;
 using Miscalculation.Motion.Card;
 using Miscalculation.Motion.DebugConsole;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class BarrierView : MonoBehaviour, IBaseView
 {
-    public GameObject sureBtn;
     public GameObject searchBtn;
     public GameObject refreshNpcPokerBtn;
     public GameObject refreshPlayerPokerBtn;
@@ -42,28 +40,21 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     public void afterShow()
     {
-        this.sureBtn.SetActive(false);
         this.searchBtn.SetActive(false);
-        this.sureBtn.GetComponent<Button>().interactable = false;
         this.searchBtn.GetComponent<Button>().interactable = false;
+        this.modeContainer.SetActive(false);
 
         this.initSequenCards();
         this.setCardDraggable();
-        this.setModePokerSuit();
         this.showChapterInfo();
         this.showRefreshNpcPokerNum();
         this.showRefreshPlayerPokerNum();
-        
+
         BarrierState state = BarrierDataMgr.Instance.getState();
         Debug.Log("BarrierState ===" + state);
 
-        if (state != BarrierState.startPoker)
+        switch (state)
         {
-            this.setCardPosition(this.levelDealPublic);
-            this.setCardPosition(this.levelDealHand);
-        }
-
-        switch (state) {
             case BarrierState.startPoker:
                 GameReqMgr.Instance.requestNewBarrier();
                 GameMessage.Instance.setHandleMessageComplete();
@@ -77,16 +68,20 @@ public class BarrierView : MonoBehaviour, IBaseView
             case BarrierState.dealPoker:
                 break;
             case BarrierState.stopPoker:
-                this.sureBtn.SetActive(true);
-                this.sureBtn.GetComponent<Button>().interactable = true;
                 break;
             case BarrierState.fillPoker:
                 GameReqMgr.Instance.requestFillPoker();
                 GameMessage.Instance.setHandleMessageComplete();
                 break;
         }
+        this.initDealCards(this.levelDealPublic, BarrierDealType.npc);
+        this.initDealCards(this.levelDealHand, BarrierDealType.player);
 
-        
+        if (state != BarrierState.startPoker) {
+            this.setCardPosition(this.levelDealPublic);
+            this.setCardPosition(this.levelDealHand);
+            this.setModePokerSuit();
+        }
     }
 
 
@@ -141,6 +136,8 @@ public class BarrierView : MonoBehaviour, IBaseView
             yield return this.levelDealPublic.Play();
         }
 
+        this.setModePokerSuit();
+
         if (this.levelDealHand != null) {
             yield return this.levelDealHand.Play();
         }
@@ -176,15 +173,13 @@ public class BarrierView : MonoBehaviour, IBaseView
     private void initSequenCards() {
         this.levelDealPublic = this.levelPublic.GetComponent<Miscalculation.Motion.Card.CardDealSequence>();
         this.levelDealHand = this.levelHand.GetComponent<Miscalculation.Motion.Card.CardDealSequence>();
-        this.initDealCards(this.levelDealPublic, BarrierDealType.npc);
-        this.initDealCards(this.levelDealHand, BarrierDealType.player);
     }
 
     private void initDealCards(Miscalculation.Motion.Card.CardDealSequence sequence, BarrierDealType type) {
         if (sequence == null || sequence.cards == null){
             return;
         }
-
+        
         List<IPoker> pokers = BarrierDataMgr.Instance.getPokers(type);
         for (int i = 0; i < sequence.cards.Length; i++)
         {
@@ -253,9 +248,13 @@ public class BarrierView : MonoBehaviour, IBaseView
             GameObject modeImage = mode.transform.Find("modeTitle/modeImage").gameObject;
             ImageUnit.loadSmallSuitImage(modeImage, poker);
 
+            GameObject modeTitle = mode.transform.Find("modeTitle/modeTitle").gameObject;
+            ImageUnit.loadModeTitle(modeTitle, poker);
+
             GameObject matchImageA = mode.transform.Find("matchImage/matchImageA").gameObject;
             ImageUnit.loadSmallSuitImage(matchImageA, poker); 
         }
+        this.modeContainer.SetActive(true);
     }
 
     private void setModeContentSuit(GameObject mode,IPoker poker) {
@@ -319,10 +318,10 @@ public class BarrierView : MonoBehaviour, IBaseView
                 break;
             }
         }
-
+        
         GameObject modeGameObject = this.modeContainer.transform.GetChild(index).gameObject;
         this.setModeContentState(modeGameObject, true);
-        this.setModeContentSuit(modeGameObject, npcPoker.GetComponent<BarrierPoker>().getPoker());
+        this.setModeContentSuit(modeGameObject, playerPoker.GetComponent<BarrierPoker>().getPoker());
         this.resetLevelDealHandState(playerPoker);
     }
 
