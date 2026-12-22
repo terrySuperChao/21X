@@ -1,11 +1,14 @@
 ﻿using System;
+using Miscalculation.HallMotion;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 public class EntryView : MonoBehaviour,IBaseView
 {
     public GameObject version;
     public GameObject continueGame;
+    [SerializeField] private MenuScribbleHover newGameMotion;
     public void init()
     {
         
@@ -23,24 +26,12 @@ public class EntryView : MonoBehaviour,IBaseView
 
     public void afterShow()
     {
-        if (GameDataMgr.Instance.getGameState() == GameState.idle) {
-            if (GameDataMgr.Instance.getPageIndex() == PageIndex.EntryView) {
-                this.continueGame.SetActive(false);
-            }
-        }
-        this.version.GetComponent<Text>().text = GameVersion.version;
-    }
-
-    // Start is called before the first frame update
-    void Start()
-    {
-
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        
+        // 保留原来的续局条件。高亮只跟随可见入口，不设置默认焦点。
+        bool showContinue = GameDataMgr.Instance.getGameState() != GameState.idle
+            || GameDataMgr.Instance.getPageIndex() != PageIndex.EntryView;
+        continueGame.SetActive(showContinue);
+        newGameMotion.SetHighlighted(!showContinue);
+        version.GetComponent<Text>().text = GameVersion.version;
     }
 
     public void onNewGameClick() {
@@ -70,11 +61,17 @@ public class EntryView : MonoBehaviour,IBaseView
     }
 
     public void onSettingClick() {
+        // 弹层保留主菜单，清除底层焦点以免回车再次提交。
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         UIMgr.Instance.showView("SettingView");
     }
 
     public void onQuitClick()
     {
-
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
     }
 }

@@ -1,17 +1,17 @@
 {
 	"btn_new_game": {
-		"zh_CN": "新游戏",
-		"zh_TW": "新遊戲",
+		"zh_CN": "新的开始",
+		"zh_TW": "新的開始",
 		"en_US": "New Game"
 	},
 	"btn_continue_name": {
-		"zh_CN": "继续游戏",
-		"zh_TW": "繼續遊戲",
+		"zh_CN": "继续",
+		"zh_TW": "繼續",
 		"en_US": "Continue Game"
 	},
 	"btn_rune": {
-		"zh_CN": "花色符文",
-		"zh_TW": "花色符文",
+		"zh_CN": "符文",
+		"zh_TW": "符文",
 		"en_US": "Rune"
 	},
 	"btn_gallery": {

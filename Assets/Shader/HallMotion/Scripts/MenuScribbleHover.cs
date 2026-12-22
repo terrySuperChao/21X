@@ -94,7 +94,6 @@ namespace Miscalculation.HallMotion
         private Vector3 visualBaseScale;
         private Vector2 labelVisualBasePosition;
         private Vector2 visualBasePosition;
-        private Quaternion visualBaseRotation;
         private Color labelBaseColor;
         private float labelBaseOutlineWidth;
         private Color32 labelBaseOutlineColor;
@@ -109,6 +108,7 @@ namespace Miscalculation.HallMotion
         private bool focused;
         private bool selectedByPointer;
         private bool confirming;
+        private int? pressedPointerId;
         private bool previousInteractable;
         private float lastConfirmTime = -10f;
         private Coroutine hoverRoutine;
@@ -237,7 +237,6 @@ namespace Miscalculation.HallMotion
             visualBaseScale = interactionVisualRoot != null ? interactionVisualRoot.localScale : Vector3.one;
             labelVisualBasePosition = labelVisualRoot != null ? labelVisualRoot.anchoredPosition : Vector2.zero;
             visualBasePosition = interactionVisualRoot != null ? interactionVisualRoot.anchoredPosition : Vector2.zero;
-            visualBaseRotation = interactionVisualRoot != null ? interactionVisualRoot.localRotation : Quaternion.identity;
             if (label != null)
             {
                 labelBaseColor = label.color;
@@ -297,6 +296,7 @@ namespace Miscalculation.HallMotion
         private void OnDisable()
         {
             if (current == this) current = null;
+            pressedPointerId = null;
             StopAllCoroutines();
             hoverRoutine = null;
             pressRoutine = null;
@@ -325,9 +325,41 @@ namespace Miscalculation.HallMotion
             StartHighlightPromptLoopIfNeeded();
         }
 
+        /// <summary>只切换常驻提示，不触发选中、划线或点击。</summary>
+        public void SetHighlighted(bool highlighted)
+        {
+            var next = highlighted ? MenuButtonVariant.Highlighted : MenuButtonVariant.Standard;
+            if (variant == next) return;
+            variant = next;
+            if (highlighted && autoCreateHighlightEchoes) EnsureHighlightEchoes();
+            if (highlightRoutine != null) StopCoroutine(highlightRoutine);
+            highlightRoutine = null;
+            highlightPromptProgress = 0f;
+            SetEchoesVisible(highlighted && previousInteractable);
+            ApplyEchoAndShadowPositions();
+            if (hasStarted) StartHighlightPromptLoopIfNeeded();
+        }
+
+        // 收笔完成事件负责跳转。在此之前，跨行悬停和重复提交不能打断当前按钮。
+        private bool PendingNavigation => confirming && onConfirmVisualCompleted != null
+            && onConfirmVisualCompleted.GetPersistentEventCount() > 0;
+
+        private bool CanBeginInteraction => previousInteractable && !confirming
+            && button != null && button.isActiveAndEnabled && button.IsInteractable()
+            && (current == null || !current.PendingNavigation);
+
+        private void OnApplicationFocus(bool focusedWindow)
+        {
+            if (!focusedWindow && pressedPointerId.HasValue)
+            {
+                pressedPointerId = null;
+                if (!confirming) ForceInactiveImmediately();
+            }
+        }
+
         public void OnPointerEnter(PointerEventData eventData)
         {
-            if (!previousInteractable) return;
+            if (!CanBeginInteraction) return;
             pointerInside = true;
             if (EventSystem.current != null && EventSystem.current.currentSelectedGameObject != gameObject)
             {
@@ -343,7 +375,7 @@ namespace Miscalculation.HallMotion
         public void OnPointerExit(PointerEventData eventData)
         {
             pointerInside = false;
-            AnimatePress(false);
+            if (!confirming) AnimatePress(false);
             if (selectedByPointer && EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject)
             {
                 selectedByPointer = false;
@@ -358,13 +390,14 @@ namespace Miscalculation.HallMotion
 
         public void OnSelect(BaseEventData eventData)
         {
-            if (!previousInteractable) return;
+            if (!CanBeginInteraction) return;
             focused = true;
             Activate();
         }
 
         public void OnDeselect(BaseEventData eventData)
         {
+            pressedPointerId = null;
             focused = false;
             selectedByPointer = false;
             if (!pointerInside && !confirming)
@@ -375,21 +408,27 @@ namespace Miscalculation.HallMotion
 
         public void OnPointerDown(PointerEventData eventData)
         {
-            if (!previousInteractable || eventData.button != PointerEventData.InputButton.Left) return;
+            if (eventData.button != PointerEventData.InputButton.Left) return;
+            pressedPointerId = null;
+            if (!CanBeginInteraction) return;
+            pressedPointerId = eventData.pointerId;
             if (current != this) Activate();
             Press();
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (eventData.button != PointerEventData.InputButton.Left) return;
+            if (confirming || eventData.button != PointerEventData.InputButton.Left) return;
             AnimatePress(false);
             StartCoroutine(RestorePaletteIfClickDidNotArrive());
         }
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (eventData.button == PointerEventData.InputButton.Left)
+            // uGUI 在同帧先发 Up 再发 Click。只消费本按钮接受过、期间未失焦的按下。
+            if (eventData.button != PointerEventData.InputButton.Left || pressedPointerId != eventData.pointerId) return;
+            pressedPointerId = null;
+            if (current == this && CanBeginInteraction)
             {
                 Confirm();
             }
@@ -397,7 +436,7 @@ namespace Miscalculation.HallMotion
 
         public void OnSubmit(BaseEventData eventData)
         {
-            if (previousInteractable && !confirming)
+            if (CanBeginInteraction)
             {
                 StartCoroutine(SubmitSequence());
             }
@@ -649,6 +688,8 @@ namespace Miscalculation.HallMotion
             }
 
             lastConfirmTime = Time.unscaledTime;
+            if (pressRoutine != null) StopCoroutine(pressRoutine);
+            pressRoutine = null;
             if (confirmRoutine != null) StopCoroutine(confirmRoutine);
             confirmRoutine = StartCoroutine(ConfirmSequence());
             onConfirmed?.Invoke();
@@ -664,6 +705,7 @@ namespace Miscalculation.HallMotion
 
         private void ForceInactive()
         {
+            pressedPointerId = null;
             confirming = false;
             if (confirmRoutine != null) StopCoroutine(confirmRoutine);
             AnimatePress(false);
@@ -674,6 +716,7 @@ namespace Miscalculation.HallMotion
 
         private void ForceInactiveImmediately()
         {
+            pressedPointerId = null;
             // Disabling a Button is a state change, not a hover-exit animation. A running hover
             // tween would otherwise write the normal label colour back after ApplyInteractable
             // dims it, and could leave stale pressed/confirm visuals behind the disabled slash.
@@ -703,10 +746,7 @@ namespace Miscalculation.HallMotion
             Vector3 toScale = labelBaseScale * (active ? Settings.hoverTextScale : 1f);
             Vector2 fromVisualPosition = interactionVisualRoot != null ? interactionVisualRoot.anchoredPosition : visualBasePosition;
             Vector2 toVisualPosition = visualBasePosition + (active ? new Vector2(18f, 0f) : Vector2.zero);
-            Quaternion fromVisualRotation = interactionVisualRoot != null ? interactionVisualRoot.localRotation : visualBaseRotation;
-            float buttonTilt = transform is RectTransform buttonRect ? NormalizeSignedAngle(buttonRect.localEulerAngles.z) : 0f;
-            Quaternion hoverRotation = visualBaseRotation * Quaternion.Euler(0f, 0f, -2f - buttonTilt);
-            Quaternion toVisualRotation = active ? hoverRotation : visualBaseRotation;
+            // 菜单倾角由 Prefab 的视觉层固定，悬停只改变位移、大小和颜色。
             float fromShadowOutline = shadowEcho != null ? shadowEcho.outlineWidth : 0f;
             float targetShadowOutline = active ? CalculateHoverShadowOutlineWidth() : 0f;
             Color fromColor = label != null ? label.color : labelBaseColor;
@@ -723,7 +763,6 @@ namespace Miscalculation.HallMotion
                 if (interactionVisualRoot != null)
                 {
                     interactionVisualRoot.anchoredPosition = Vector2.LerpUnclamped(fromVisualPosition, toVisualPosition, eased);
-                    interactionVisualRoot.localRotation = Quaternion.SlerpUnclamped(fromVisualRotation, toVisualRotation, eased);
                 }
                 if (label != null)
                 {
@@ -744,7 +783,6 @@ namespace Miscalculation.HallMotion
             if (interactionVisualRoot != null)
             {
                 interactionVisualRoot.anchoredPosition = toVisualPosition;
-                interactionVisualRoot.localRotation = toVisualRotation;
             }
             if (label != null)
             {
@@ -769,11 +807,6 @@ namespace Miscalculation.HallMotion
             return Mathf.Clamp01(
                 HoverShadowSizePixels * WebPixelToTmpOutlineScale
                 / (Mathf.Max(1f, label.fontSize) * finalScale));
-        }
-
-        private static float NormalizeSignedAngle(float degrees)
-        {
-            return degrees > 180f ? degrees - 360f : degrees;
         }
 
         private void AnimatePress(bool active)
@@ -838,10 +871,15 @@ namespace Miscalculation.HallMotion
 
         private IEnumerator SubmitSequence()
         {
+            pressedPointerId = null;
             Activate();
             Press();
+            confirming = true;
             if (!reducedMotion) yield return new WaitForSecondsRealtime(0.055f);
-            Confirm();
+            if (!confirming || current != this) yield break;
+            confirming = false;
+            if (CanBeginInteraction) Confirm();
+            else ForceInactiveImmediately();
         }
 
         private IEnumerator RestorePaletteIfClickDidNotArrive()
@@ -931,7 +969,6 @@ namespace Miscalculation.HallMotion
             {
                 interactionVisualRoot.localScale = visualBaseScale;
                 interactionVisualRoot.anchoredPosition = visualBasePosition;
-                interactionVisualRoot.localRotation = visualBaseRotation;
             }
             hoverVisualProgress = 0f;
             highlightPromptProgress = 0f;
