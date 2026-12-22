@@ -69,6 +69,8 @@ namespace Miscalculation.HallMotion
         [SerializeField] private ProceduralNeonScribbleGraphic scribble;
         [Tooltip("历史版本的禁用删除线引用。v1.0.11 起永久隐藏，仅为旧 Prefab 反序列化兼容保留。")]
         [SerializeField] private ProceduralDisabledSlashGraphic disabledSlash;
+        [Tooltip("禁用时覆盖文字的美术切图。保持原图倾角，不参与射线检测。")]
+        [SerializeField] private Image disabledStrike;
 
         [Header("Highlighted text echoes")]
         [Tooltip("Highlighted 类型缺少青紫文字回声时自动创建。正式 Prefab 也可手工创建后绑定下方两个字段。")]
@@ -375,6 +377,8 @@ namespace Miscalculation.HallMotion
         public void OnPointerExit(PointerEventData eventData)
         {
             pointerInside = false;
+            // uGUI 也会向禁用按钮派发移出事件。普通回位动画会把置灰文字恢复为全亮。
+            if (!previousInteractable) return;
             if (!confirming) AnimatePress(false);
             if (selectedByPointer && EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject)
             {
@@ -400,7 +404,7 @@ namespace Miscalculation.HallMotion
             pressedPointerId = null;
             focused = false;
             selectedByPointer = false;
-            if (!pointerInside && !confirming)
+            if (previousInteractable && !pointerInside && !confirming)
             {
                 Deactivate();
             }
@@ -418,7 +422,7 @@ namespace Miscalculation.HallMotion
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (confirming || eventData.button != PointerEventData.InputButton.Left) return;
+            if (!previousInteractable || confirming || eventData.button != PointerEventData.InputButton.Left) return;
             AnimatePress(false);
             StartCoroutine(RestorePaletteIfClickDidNotArrive());
         }
@@ -902,8 +906,8 @@ namespace Miscalculation.HallMotion
                 ForceInactiveImmediately();
             }
 
-            // Disabled buttons keep only the dimmed text state. The historical slash remains
-            // permanently inactive even when an old Prefab still serializes the reference.
+            // 旧版程序化删除线只保留兼容引用。正式菜单的切图和置灰共用同一状态。
+            if (disabledStrike != null) disabledStrike.enabled = !interactable;
             if (disabledSlash != null)
             {
                 disabledSlash.SetDisabledVisible(false);
