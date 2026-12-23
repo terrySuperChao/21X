@@ -16,6 +16,8 @@ namespace Miscalculation.HallMotion
         [SerializeField] private bool useUnscaledTime = true;
 
         private readonly List<RainDrop> drops = new List<RainDrop>(220);
+        private bool rainOverridden;
+        private bool motionOverridden;
         private int generatedSeed;
         private int generatedCount;
         private float generatedNearRatio;
@@ -28,6 +30,7 @@ namespace Miscalculation.HallMotion
 
         /// <summary>当前雨层开关，供导入回归确认；业务层仍应通过 SetRainEnabled 修改。</summary>
         public bool RainEnabled => rainEnabled;
+        public bool ReducedMotion => reducedMotion;
 
         /// <summary>
         /// 返回指定时间的累计下落/横风时间。两者只会增加，不会在阵风退场时倒退；
@@ -47,12 +50,19 @@ namespace Miscalculation.HallMotion
             raycastTarget = false;
             color = Color.white;
             if (settings == null) settings = HallRainSettings.CreateRuntimeDefault();
+            // 仅在首次加载时读取预设。预先对禁用对象设置的开关及之后的运行时调整优先。
+            if (settings.hasImportedSwitches)
+            {
+                if (!rainOverridden) rainEnabled = settings.importedRainEnabled;
+                if (!motionOverridden) reducedMotion = settings.importedReducedMotion;
+            }
             Generate();
         }
 
         protected override void OnEnable()
         {
             base.OnEnable();
+            if (!rainEnabled) canvasRenderer.cull = true;
             Generate();
         }
 
@@ -75,13 +85,22 @@ namespace Miscalculation.HallMotion
 
         public void SetRainEnabled(bool value)
         {
+            rainOverridden = true;
             rainEnabled = value;
             canvasRenderer.cull = !value;
-            if (value) SetVerticesDirty();
+            if (!value)
+            {
+                // 关闭后 Update 不再刷新，主动清掉已提交的雨线。
+                canvasRenderer.Clear();
+                return;
+            }
+            SetMaterialDirty();
+            SetVerticesDirty();
         }
 
         public void SetReducedMotion(bool value)
         {
+            motionOverridden = true;
             reducedMotion = value;
         }
 
@@ -89,8 +108,11 @@ namespace Miscalculation.HallMotion
         {
             if (jsonConfig == null) return;
             HallRainRootJson root = JsonUtility.FromJson<HallRainRootJson>(jsonConfig.text);
-            settings.ApplyWebJson(jsonConfig.text);
-            if (root != null && root.rain != null) SetRainEnabled(root.rain.enabled);
+            if (root == null || root.rain == null) return;
+            if (settings == null) settings = HallRainSettings.CreateRuntimeDefault();
+            settings.ApplyPreset(root);
+            SetRainEnabled(root.rain.enabled);
+            SetReducedMotion(root.reducedMotion);
             Generate();
         }
 

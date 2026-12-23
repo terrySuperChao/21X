@@ -200,7 +200,11 @@ Shader "Miscalculation/UI/Hall Motion URP"
                 artPremul = lerp(artPremul, registeredPremul, registerMix);
                 float artAlpha = lerp(art.a, registeredAlpha, registerMix);
 
-                float flow = 0.5 + 0.5 * sin(angle * 4.5 + radius * 37.0 - _MotionTime * _MotionSpeed * 2.65);
+                // atan2 在漩涡左侧从 +π 回绕到 -π。4.5 圈的流光在两侧正好明暗相反。
+                // 只在回绕方向附近各补 1/4 圈，接缝两边的相位和斜率连续。
+                float join = smoothstep(0.7 * PI, PI, abs(angle));
+                float flowPhase = angle * 4.5 + sign(angle) * HALF_PI * join;
+                float flow = 0.5 + 0.5 * sin(flowPhase + radius * 37.0 - _MotionTime * _MotionSpeed * 2.65);
                 flow *= 0.62 + 0.38 * sin(angle * 9.0 - radius * 19.0 + _MotionTime * _MotionSpeed * 1.35);
                 flow = smoothstep(0.18, 0.92, flow);
                 half3 energyTint = cyanMask * half3(0.07, 0.94, 1.0) + magentaMask * half3(0.86, 0.05, 1.0);

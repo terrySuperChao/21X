@@ -12,27 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e4b13cee4e8e434db08b8bce0b7a1cc, type: 3}
   m_Name: MenuScribbleSettings
   m_EditorClassIdentifier: 
-  drawMode: 1
-  minRegionWidth: 120
-  leftOverflow: 60
-  rightOverflow: 60
-  verticalPadding: 18
-  regionHeight: 90
-  lineCount: 6
-  drawDurationMs: 240
-  thickness: 4
-  pressureVariation: 1
-  tipResidualWidth: 0.65
-  entryLengthRatio: 0.42
-  glowFadeAdvance: 0.21
-  dryBrushFibers: 1
-  splatterCount: 3
-  splatterSize: 2.4
-  splatterSpread: 18
-  wobble: 0.58
-  loopiness: 0.72
-  turnAngleDeg: 9
-  glow: 10
-  primaryColor: {r: 0.14509805, g: 0.93333334, b: 0.9411765, a: 1}
-  secondaryColor: {r: 0.75686276, g: 0.14509805, b: 0.90588236, a: 1}
-  accentColor: {r: 0.95686275, g: 0.9411765, b: 0.91764706, a: 1}
+  cyanInk: {r: 0.23137255, g: 1, b: 0.980392158, a: 1}
+  violetInk: {r: 0.776470602, g: 0.184313729, b: 0.858823538, a: 1}
+  widthMultiplier: 1
+  glowPercent: 6.8
+  variation: 1
+  strokeCountMode: 0
+  durationMs: 240
+  outlinePixels: 2
+  featherPixels: 0.9
