@@ -889,10 +889,12 @@ namespace Miscalculation.HallMotion
             }
 
             // 每次都从原色计算，避免重复刷新或重新打开菜单时叠乘透明度。
-            Color tint = new Color(1f, 1f, 1f, interactable ? 1f : 0.28f);
+            float intensity = interactable ? 1f : 0.28f;
+            Color tint = new Color(1f, 1f, 1f, intensity);
             if (disabledStrike != null)
             {
-                disabledStrike.color = strikeBaseColor * tint;
+                // 划线在文字上方，直接着灰并保留切图的透明度，避免交叉处叠白。
+                disabledStrike.color = strikeBaseColor * new Color(intensity, intensity, intensity, 1f);
                 disabledStrike.enabled = !interactable;
             }
             if (disabledSlash != null)
