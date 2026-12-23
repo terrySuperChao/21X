@@ -54,6 +54,8 @@ namespace Miscalculation.HallMotion
         private bool instant;
         private bool visible;
         private const float PressOutlinePixels = 2f;
+        // 黑白交界的过渡对称分布在几何边界两侧，不改变 2 px 描边宽度。
+        private const float PressFeatherPixels = 0.9f;
         private bool monochrome;
         private float pressedPixel;
         private float currentWidth;
@@ -1121,6 +1123,7 @@ namespace Miscalculation.HallMotion
             int laneCount = glowPass ? 8 : 4;
             float screenPixel = monochrome && !glowPass ? pressedPixel : ScreenPixelInLocalUnits();
             float border = outlinePass ? PressOutlinePixels * screenPixel : 0f;
+            float feather = screenPixel * (monochrome ? PressFeatherPixels : 0.5f);
             UIVertex vertex = UIVertex.simpleVert;
 
             for (int i = 0; i < sampleCount; i++)
@@ -1161,11 +1164,9 @@ namespace Miscalculation.HallMotion
                 }
                 else
                 {
-                    // Canvas2D lineWidth describes the complete visible core. Keep the one-pixel
-                    // coverage ramp centered on that boundary so a 3px Web stroke remains a 3px
-                    // Unity stroke instead of losing 42% of its width inside the shader.
-                    float innerHalf = Mathf.Max(0f, halfWidth - screenPixel * 0.5f);
-                    float outerHalf = halfWidth + screenPixel * 0.5f;
+                    float innerHalf = Mathf.Max(0f, halfWidth - feather);
+                    float outerHalf = halfWidth + feather;
+                    if (monochrome) vertexColor = PressedCoverage(vertexColor, halfWidth, feather);
                     AddCoverageVertex(vertexHelper, ref vertex, point, normal, outerHalf, ClearAlpha(vertexColor), local, 0f);
                     AddCoverageVertex(vertexHelper, ref vertex, point, normal, innerHalf, vertexColor, local, 0.333f);
                     AddCoverageVertex(vertexHelper, ref vertex, point, normal, -innerHalf, vertexColor, local, 0.667f);
@@ -1238,6 +1239,13 @@ namespace Miscalculation.HallMotion
                 afterColor);
         }
 
+        private static Color PressedCoverage(Color color, float radius, float feather)
+        {
+            // 收拢时两侧过渡可能相遇。按三角形面积修正峰值，避免细笔画反而变粗。
+            if (radius < feather) color.a *= 2f * radius / (radius + feather);
+            return color;
+        }
+
         private void AddPressedArc(VertexHelper helper, Vector2 center, float start, float sweep,
             float fromRadius, float toRadius, Color color)
         {
@@ -1248,16 +1256,18 @@ namespace Miscalculation.HallMotion
             // 每层固定 27 个顶点。半径衔接两段原有笔宽，芯和边使用相同的角采样。
             const int steps = 12;
             UIVertex vertex = UIVertex.simpleVert;
-            float feather = pressedPixel * 0.5f;
+            float feather = pressedPixel * PressFeatherPixels;
             int origin = helper.currentVertCount;
-            AddCoverageVertex(helper, ref vertex, center, Vector2.zero, 0f, color, 0f, 0.5f);
+            Color centerColor = PressedCoverage(color, (fromRadius + toRadius) * 0.5f, feather);
+            AddCoverageVertex(helper, ref vertex, center, Vector2.zero, 0f, centerColor, 0f, 0.5f);
             for (int i = 0; i <= steps; i++)
             {
                 float t = i / (float)steps;
                 float angle = start + sweep * t;
                 Vector2 normal = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
                 float radius = Mathf.Lerp(fromRadius, toRadius, t);
-                AddCoverageVertex(helper, ref vertex, center, normal, Mathf.Max(0f, radius - feather), color, t, 0.5f);
+                Color innerColor = PressedCoverage(color, radius, feather);
+                AddCoverageVertex(helper, ref vertex, center, normal, Mathf.Max(0f, radius - feather), innerColor, t, 0.5f);
                 AddCoverageVertex(helper, ref vertex, center, normal, radius + feather, ClearAlpha(color), t, 1f);
                 if (i == 0) continue;
                 int prev = origin + 1 + (i - 1) * 2;
