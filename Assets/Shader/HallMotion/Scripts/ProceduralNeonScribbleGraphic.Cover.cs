@@ -271,6 +271,18 @@ namespace Miscalculation.HallMotion
             }
         }
 
+        // 极细的彩色笔迹跨像素行时容易忽明忽暗。用半径两像素的三角滤波核分配覆盖量，
+        // 峰值透明度随实际笔压降低，总覆盖量仍为原直径。较粗部分平滑过渡回原来的边缘。
+        private static void FilterFineInk(float pixel, ref float radius, ref float feather, ref Color ink)
+        {
+            if (radius >= 1.75f * pixel) return;
+            float blend = SmoothStep01((radius - pixel) / (0.75f * pixel));
+            feather = Mathf.Lerp(pixel, feather, blend);
+            if (radius >= pixel) return;
+            ink.a *= radius / pixel;
+            radius = pixel;
+        }
+
         private void DrawCoverLayer(VertexHelper helper, CoverSamples path, float progress, float scale, bool under)
         {
             int last = path.points.Count - 1;
@@ -281,7 +293,8 @@ namespace Miscalculation.HallMotion
             if (glow) color.a = glowAlpha;
             else if (under) color = ResolveStrokeOutlineColor(color);
             float border = under && monochrome ? outlinePixels * pixel : 0f;
-            float feather = pixel * (glow ? 4.5f : monochrome ? featherPixels : 0.63f);
+            float baseFeather = pixel * (glow ? 4.5f : monochrome ? featherPixels : 0.63f);
+            bool filterInk = !under && !monochrome;
             UIVertex v = UIVertex.simpleVert;
             for (int j = 0; j <= last; j++)
             {
@@ -300,9 +313,12 @@ namespace Miscalculation.HallMotion
                     || !HallMotionRuntimeGuards.IsFinite(radius)) return;
                 pos *= scale;
                 radius = radius * scale + border;
+                float feather = baseFeather;
+                Color sectionColor = color;
+                if (filterInk) FilterFineInk(pixel, ref radius, ref feather, ref sectionColor);
                 float outer = radius + feather;
                 float inner = glow ? radius : Mathf.Max(0f, radius - feather);
-                Color ink = glow ? color : PressedCoverage(color, radius, feather);
+                Color ink = glow ? color : PressedCoverage(sectionColor, radius, feather);
                 Color clear = ClearAlpha(color);
                 int start = helper.currentVertCount;
                 AddCoverageVertex(helper, ref v, pos, normal, outer, clear, 0f, 0f);
@@ -322,9 +338,11 @@ namespace Miscalculation.HallMotion
                 {
                     // 圆帽仅用于真实起点及活动笔尖。曲线内部没有分段封口。
                     Vector2 n = path.normal[0];
+                    float startRadius = path.radius[0] * scale + border;
+                    if (filterInk) FilterFineInk(pixel, ref startRadius, ref baseFeather, ref color);
                     AddPressedArc(helper, path.points[0] * scale, Mathf.Atan2(n.y,n.x), Mathf.PI,
-                        path.radius[0]*scale+border, path.radius[0]*scale+border, color, feather);
-                    AddPressedArc(helper, pos, Mathf.Atan2(-normal.y,-normal.x), Mathf.PI, radius, radius, color, feather);
+                        startRadius, startRadius, color, baseFeather);
+                    AddPressedArc(helper, pos, Mathf.Atan2(-normal.y,-normal.x), Mathf.PI, radius, radius, sectionColor, feather);
                 }
                 break;
             }
