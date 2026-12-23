@@ -271,16 +271,22 @@ namespace Miscalculation.HallMotion
             }
         }
 
-        // 极细的彩色笔迹跨像素行时容易忽明忽暗。用半径两像素的三角滤波核分配覆盖量，
-        // 峰值透明度随实际笔压降低，总覆盖量仍为原直径。较粗部分平滑过渡回原来的边缘。
+        // 彩色细线保留窄亮芯，每侧用一个屏幕像素过渡，避免三角形羽化把线芯摊薄。
+        // 补偿量随笔压降低而增加，线宽趋零时透明度仍然归零，不截断尖端。
         private static void FilterFineInk(float pixel, ref float radius, ref float feather, ref Color ink)
         {
-            if (radius >= 1.75f * pixel) return;
-            float blend = SmoothStep01((radius - pixel) / (0.75f * pixel));
-            feather = Mathf.Lerp(pixel, feather, blend);
-            if (radius >= pixel) return;
-            ink.a *= radius / pixel;
-            radius = pixel;
+            const float coreRadius = 0.9f;
+            const float blendEnd = 1.5f;
+            if (radius >= blendEnd * pixel) return;
+            float width = radius / pixel;
+            float blend = SmoothStep01((width - coreRadius) / (blendEnd - coreRadius));
+            feather = Mathf.Lerp(0.5f * pixel, feather, blend);
+            if (width >= coreRadius) return;
+
+            float pressure = width / coreRadius;
+            float lift = 1f - pressure;
+            ink.a *= pressure * (1f + 0.6f * lift * lift);
+            radius = coreRadius * pixel;
         }
 
         private void DrawCoverLayer(VertexHelper helper, CoverSamples path, float progress, float scale, bool under)
@@ -319,6 +325,9 @@ namespace Miscalculation.HallMotion
                 float outer = radius + feather;
                 float inner = glow ? radius : Mathf.Max(0f, radius - feather);
                 Color ink = glow ? color : PressedCoverage(sectionColor, radius, feather);
+                // 只收弱极细段的光晕，粗笔仍使用面板中的完整辉光强度。
+                if (glow && radius < pixel)
+                    ink.a *= 0.5f + 0.5f * SmoothStep01(radius / pixel);
                 Color clear = ClearAlpha(color);
                 int start = helper.currentVertCount;
                 AddCoverageVertex(helper, ref v, pos, normal, outer, clear, 0f, 0f);
