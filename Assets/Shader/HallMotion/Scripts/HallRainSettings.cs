@@ -8,6 +8,11 @@ namespace Miscalculation.HallMotion
     {
         public const string AlgorithmVersion = "xorshift32-dual-rain-v2-monotonic-gust";
 
+        // 主界面按需实例化，导入时可能没有已加载的雨层。未导入预设的资产仍沿用预制体开关。
+        [SerializeField, HideInInspector] internal bool hasImportedSwitches;
+        [SerializeField, HideInInspector] internal bool importedRainEnabled;
+        [SerializeField, HideInInspector] internal bool importedReducedMotion;
+
         [Tooltip("雨丝固定随机种子；相同 Seed、密度和近景比例生成同一基础集合。")]
         [Range(1, 9999)] public int seed = 1997;
         [Tooltip("雨丝密度 0..1，对应总数约 24..220 条，只有变化时才重建集合。")]
@@ -45,9 +50,16 @@ namespace Miscalculation.HallMotion
         public void ApplyWebJson(string json)
         {
             if (string.IsNullOrWhiteSpace(json)) return;
-            HallRainRootJson root = JsonUtility.FromJson<HallRainRootJson>(json);
+            ApplyPreset(JsonUtility.FromJson<HallRainRootJson>(json));
+        }
+
+        internal void ApplyPreset(HallRainRootJson root)
+        {
             if (root == null || root.rain == null) return;
             HallRainJson data = root.rain;
+            hasImportedSwitches = true;
+            importedRainEnabled = data.enabled;
+            importedReducedMotion = root.reducedMotion;
             seed = data.seed;
             density = data.density;
             nearRatio = data.nearRatio;
@@ -90,6 +102,7 @@ namespace Miscalculation.HallMotion
     [Serializable]
     public sealed class HallRainRootJson
     {
+        public bool reducedMotion;
         public HallRainJson rain;
     }
 
