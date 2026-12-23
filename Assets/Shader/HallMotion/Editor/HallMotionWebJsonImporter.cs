@@ -19,6 +19,8 @@ namespace Miscalculation.HallMotion.Editor
     {
         public const string CurrentSchema = "com.miscalculation.hall-motion/v3";
 
+        // 1.0.15 沿用正式工程的 v11 连笔和 v2 雨效，仅接收明确核对过的版本。
+        private const string CustomPresetVersion = "1.0.15";
         private static readonly string[] CompatibleMotionVersions =
         {
             "1.0.7",
@@ -27,7 +29,8 @@ namespace Miscalculation.HallMotion.Editor
             "1.0.10",
             "1.0.11",
             "1.0.12",
-            HallMotionSettings.MotionVersion
+            HallMotionSettings.MotionVersion,
+            CustomPresetVersion
         };
 
         private static readonly string[] RequiredBackgroundKeys =
@@ -220,8 +223,12 @@ namespace Miscalculation.HallMotion.Editor
 
                     bool compatibilityMode = !string.Equals(header.motionVersion, HallMotionSettings.MotionVersion, StringComparison.Ordinal);
                     string compatibilityNote = compatibilityMode
-                        ? $" 已按兼容规则读取 v{header.motionVersion}；当前 Unity 工具版本为 v{HallMotionSettings.MotionVersion}。参数保留，但一笔往返会升级为上下均衡算法，不复现旧版偏上的路径；多线并发不变。"
+                        ? $" 已兼容导入 v{header.motionVersion}，当前 Unity 工具版本为 v{HallMotionSettings.MotionVersion}。"
                         : string.Empty;
+                    if (header.menuScribble.algorithm != MenuScribbleSettings.AlgorithmVersion)
+                    {
+                        compatibilityNote += "旧版一笔往返参数已保留，路径改用上下均衡算法。多线并发不变。";
+                    }
                     return new ImportResult(
                         true,
                         $"已同步背景、雨、霓虹线和菜单交互四组参数。刷新雨层 {refreshedRainLayers} 个。{compatibilityNote}",
@@ -357,7 +364,9 @@ namespace Miscalculation.HallMotion.Editor
 
             // Old known presets migrate PARAMETERS explicitly (see result note),
             // not old random paths. New exports must carry the new algorithm ID.
-            string expectedScribbleAlgorithm = string.Equals(header.motionVersion, HallMotionSettings.MotionVersion, StringComparison.Ordinal)
+            bool usesBalancedStroke = header.motionVersion == HallMotionSettings.MotionVersion
+                || header.motionVersion == CustomPresetVersion;
+            string expectedScribbleAlgorithm = usesBalancedStroke
                 ? MenuScribbleSettings.AlgorithmVersion : "xorshift32-neon-scribble-v10-soft-lift-fibers";
             if (!string.Equals(header.menuScribble.algorithm, expectedScribbleAlgorithm, StringComparison.Ordinal))
             {
@@ -368,7 +377,7 @@ namespace Miscalculation.HallMotion.Editor
             // v1.0.10 introduced monotonic gust travel. Later menu-only revisions
             // keep the same v2 rain path. Older compatible
             // presets still require v1 so a version label cannot silently change random results.
-            bool usesMonotonicGust = string.Equals(header.motionVersion, HallMotionSettings.MotionVersion, StringComparison.Ordinal)
+            bool usesMonotonicGust = usesBalancedStroke
                 || string.Equals(header.motionVersion, "1.0.10", StringComparison.Ordinal)
                 || string.Equals(header.motionVersion, "1.0.11", StringComparison.Ordinal)
                 || string.Equals(header.motionVersion, "1.0.12", StringComparison.Ordinal);
@@ -592,10 +601,10 @@ namespace Miscalculation.HallMotion.Editor
     /// </summary>
     public sealed class HallMotionWebJsonImporterWindow : EditorWindow
     {
-        private const string MotionSettingsPath = "Assets/HallMotion/Settings/HallMotionSettings.asset";
-        private const string RainSettingsPath = "Assets/HallMotion/Settings/HallRainSettings.asset";
-        private const string ScribbleSettingsPath = "Assets/HallMotion/Settings/MenuScribbleSettings.asset";
-        private const string InteractionSettingsPath = "Assets/HallMotion/Settings/MenuInteractionSettings.asset";
+        private const string MotionSettingsPath = "Assets/Shader/HallMotion/Settings/HallMotionSettings.asset";
+        private const string RainSettingsPath = "Assets/Shader/HallMotion/Settings/HallRainSettings.asset";
+        private const string ScribbleSettingsPath = "Assets/Shader/HallMotion/Settings/MenuScribbleSettings.asset";
+        private const string InteractionSettingsPath = "Assets/Shader/HallMotion/Settings/MenuInteractionSettings.asset";
 
         private string jsonPath;
         private Vector2 scroll;

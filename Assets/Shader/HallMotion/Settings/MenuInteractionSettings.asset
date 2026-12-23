@@ -20,8 +20,8 @@ MonoBehaviour:
   confirmDurationSeconds: 0.080000006
   glowBreathAmount: 0.9
   glowBreathPeriodSeconds: 2.7
-  highlightPromptMinSeconds: 2.5
-  highlightPromptMaxSeconds: 5
+  highlightPromptMinSeconds: 6
+  highlightPromptMaxSeconds: 12
   highlightPromptOffset: 6
   highlightPromptDurationSeconds: 0.36
   highlightCyan: {r: 0.14509805, g: 0.93333334, b: 0.9411765, a: 1}

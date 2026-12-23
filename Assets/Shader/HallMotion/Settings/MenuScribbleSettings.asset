@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   drawMode: 1
   minRegionWidth: 120
-  leftOverflow: 60
-  rightOverflow: 60
+  leftOverflow: 90
+  rightOverflow: 90
   verticalPadding: 18
   regionHeight: 90
   lineCount: 6
