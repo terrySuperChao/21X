@@ -74,7 +74,8 @@ namespace Miscalculation.HallMotion
             float J(float range) => Sample() * range * variation;
             float stretch = Mathf.Clamp(1f + (textWidth - 120f) / 425f, 0.82f, 3f);
             // 长文本中心向右移动，倾斜后的左下方离下一行更近。
-            float lowerLimit = Mathf.Lerp(46f, 35f, Mathf.InverseLerp(120f, 216f, textWidth));
+            float longLabel = Mathf.InverseLerp(120f, 216f, textWidth);
+            float lowerLimit = Mathf.Lerp(46f, 35f, longLabel);
             float lean = J(6f);
             float density = J(0.10f);
             float lift = J(3f);
@@ -94,6 +95,9 @@ namespace Miscalculation.HallMotion
             BrushPose pose = default;
             Vector2 previous = default;
             float previousWidth = 0f;
+            // 长弧伸出字面很远，只用文字周围的笔迹估算重心，在左右边缘平滑减权。
+            float halfText = textWidth * 0.5f;
+            float ink = 0f, inkMoment = 0f;
             void Begin(bool cyan, float start, float end, float x, float y, float diameter)
             {
                 int i = strokeCount++;
@@ -134,6 +138,14 @@ namespace Miscalculation.HallMotion
                     line.normal[k-1] = k > 1 ? (line.normal[k-1] + normal).normalized : normal;
                     line.length[k] = line.length[k-1] + distance;
                     line.radius[k] = Mathf.Lerp(previousWidth, diameter, t*t*(3f-2f*t)) * pose.weight * 0.5f;
+                    if (seed != 0)
+                    {
+                        Vector2 mid = (points[k-1] + p) * 0.5f;
+                        float weight = Mathf.Clamp01((halfText + 24f - Mathf.Abs(mid.x)) / 24f);
+                        float area = weight * distance * (line.radius[k-1] + line.radius[k]);
+                        ink += area;
+                        inkMoment += mid.y * area;
+                    }
                     points.Add(p);
                 }
                 previous = end;
@@ -198,6 +210,18 @@ namespace Miscalculation.HallMotion
             Curve(90 + tip, 548.6f, 90 + tip, 551.1f, 93 + tip, 550.8f, 5.7f, 12);
             Curve(124 + tip, 548, 173, 541, 222, 533, 5.6f);
             Curve(289, 522, 359, 507, 408 + J(40), 497 + J(8), 0.25f);
+
+            // 固定封面原稿不动。随机笔迹只在生成时整组平移一次，不改笔势、弧长和法线。
+            // 字面与黑影遮住部分上弧，短标题下方的收笔露出更多，额外补偿 1 个设计像素。
+            if (seed == 0 || ink <= 0f) return;
+            float target = Mathf.Lerp(3.5f, 2.5f, longLabel);
+            float shift = Mathf.Clamp(target - inkMoment / ink, -5f, 10f);
+            for (int i = 0; i < strokeCount; i++)
+            {
+                var points = coverSamples[i].points;
+                for (int j = 0; j < points.Count; j++)
+                    points[j] += Vector2.up * shift;
+            }
         }
 
         private void BreatheCover()
