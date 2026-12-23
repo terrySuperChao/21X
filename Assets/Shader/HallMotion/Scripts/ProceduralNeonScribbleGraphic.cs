@@ -53,7 +53,9 @@ namespace Miscalculation.HallMotion
         private bool animating;
         private bool instant;
         private bool visible;
+        private const float PressOutlinePixels = 2f;
         private bool monochrome;
+        private float pressedPixel;
         private float currentWidth;
         private float currentHeight;
         private float settledAt;
@@ -213,6 +215,13 @@ namespace Miscalculation.HallMotion
             textTarget = target;
             textBoundsFallback = target != null ? target.rectTransform : null;
             RefreshLayout(true);
+        }
+
+        private void LateUpdate()
+        {
+            // 按下缩放由父级协程驱动。只在像素比例变化时重建，按稳后复用网格。
+            if (monochrome && visible && !Mathf.Approximately(pressedPixel, ScreenPixelInLocalUnits()))
+                SetVerticesDirty();
         }
 
         private void Update()
@@ -634,11 +643,17 @@ namespace Miscalculation.HallMotion
                 AddVisibleSplatters(vertexHelper, elapsedMs);
                 LastVisibleSplatterVertexCount = vertexHelper.currentVertCount - beforeSplatters;
             }
+            if (monochrome)
+            {
+                // 整条路径先铺反色外轮廓，再叠全部线芯。后段外边不会横截前段线芯。
+                pressedPixel = ScreenPixelInLocalUnits();
+                AddVisibleStrips(vertexHelper, elapsedMs, false, collapse, outlinePass: true);
+            }
             AddVisibleStrips(vertexHelper, elapsedMs, false, collapse);
             LastPopulatedVertexCount = vertexHelper.currentVertCount;
         }
 
-        private void AddVisibleStrips(VertexHelper vertexHelper, float elapsedMs, bool glowPass, float collapse)
+        private void AddVisibleStrips(VertexHelper vertexHelper, float elapsedMs, bool glowPass, float collapse, bool outlinePass = false)
         {
             float brightness = 1f;
             if (!animating && !monochrome && interactionSettings != null && interactionSettings.glowBreathAmount > 0f)
@@ -679,12 +694,17 @@ namespace Miscalculation.HallMotion
                 else
                 {
                     Color coreColor = ApplyBrightness(ResolveStrokeColor(stroke), brightness);
-                    if (monochrome)
+                    Color stripColor = outlinePass ? ResolveStrokeOutlineColor(coreColor) : coreColor;
+                    if (monochrome && i > 0 && !stroke.taperStart)
                     {
-                        float outlineWidth = stroke.width + Mathf.Max(2.4f, stroke.width * 0.8f);
-                        AddPressureStrip(vertexHelper, stroke, 0f, progress, outlineWidth, ResolveStrokeOutlineColor(coreColor), collapse);
+                        AddPressedTurn(vertexHelper, strokes[i - 1], stroke, stripColor, collapse, outlinePass);
                     }
-                    AddPressureStrip(vertexHelper, stroke, 0f, progress, stroke.width, coreColor, collapse);
+                    // 缓出使几何进度在真正收笔前就接近 1。等下段出现后才把活动笔尖交给转角。
+                    bool movingTip = monochrome && (stroke.taperEnd || i + 1 == strokes.Count
+                        ? raw < 1f
+                        : elapsedMs <= strokes[i + 1].delayMs);
+                    AddPressureStrip(vertexHelper, stroke, 0f, progress, stroke.width, stripColor, collapse,
+                        outlinePass: outlinePass, movingTip: movingTip);
                     if (!monochrome && settings.dryBrushFibers > 0f)
                     {
                         AddDryBrushFibers(vertexHelper, stroke, progress, stroke.width, coreColor, collapse);
@@ -1078,7 +1098,9 @@ namespace Miscalculation.HallMotion
             float collapse,
             float tipFadeScale = 1f,
             bool glowPass = false,
-            float glowBlurPixels = 0f)
+            float glowBlurPixels = 0f,
+            bool outlinePass = false,
+            bool movingTip = false)
         {
             if (stroke == null
                 || stroke.points == null
@@ -1097,7 +1119,8 @@ namespace Miscalculation.HallMotion
             int sampleCount = Mathf.Max(8, Mathf.CeilToInt((endProgress - startProgress) * 96f) + 1);
             int baseVertex = vertexHelper.currentVertCount;
             int laneCount = glowPass ? 8 : 4;
-            float screenPixel = ScreenPixelInLocalUnits();
+            float screenPixel = monochrome && !glowPass ? pressedPixel : ScreenPixelInLocalUnits();
+            float border = outlinePass ? PressOutlinePixels * screenPixel : 0f;
             UIVertex vertex = UIVertex.simpleVert;
 
             for (int i = 0; i < sampleCount; i++)
@@ -1115,7 +1138,8 @@ namespace Miscalculation.HallMotion
                 }
                 Vector2 tangent = (next - previous).normalized;
                 if (tangent.sqrMagnitude < 0.001f) tangent = Vector2.right;
-                float halfWidth = width * PressureAt(stroke, progress) * 0.5f * collapseScale;
+                // 笔压、起收笔和缩放只影响线芯，外边沿法线始终多出两个屏幕像素。
+                float halfWidth = width * PressureAt(stroke, progress) * 0.5f * collapseScale + border;
                 Vector2 normal = new Vector2(-tangent.y, tangent.x);
                 if (!HallMotionRuntimeGuards.IsFinite(halfWidth) || !HallMotionRuntimeGuards.IsFinite(normal))
                 {
@@ -1160,6 +1184,21 @@ namespace Miscalculation.HallMotion
                 }
             }
 
+            if (monochrome && !glowPass)
+            {
+                // 起收笔保留原来的渐隐。绘制途中仅在当前笔尖补半圆，折点由共享外弧连接。
+                if (movingTip)
+                {
+                    Vector2 tip = SampleStrokePoint(stroke, endProgress);
+                    Vector2 dir = tip - SampleStrokePoint(stroke, Mathf.Max(startProgress, endProgress - 0.012f));
+                    float radius = width * PressureAt(stroke, endProgress) * 0.5f * collapseScale + border;
+                    Color tipColor = ScaleAlpha(color, TipOpacityAt(stroke, endProgress));
+                    AddPressedArc(vertexHelper, tip * collapseScale, Mathf.Atan2(dir.y, dir.x) - Mathf.PI * 0.5f,
+                        Mathf.PI, radius, radius, tipColor);
+                }
+                return;
+            }
+
             // Canvas2D uses round caps, but its shadow is composited as part of the same stroke.
             // Drawing a second full blurred disc at every Unity single-stroke turnaround makes
             // those shared endpoints brighter and wider than the Web reference. Keep round core
@@ -1176,6 +1215,55 @@ namespace Miscalculation.HallMotion
             {
                 float radius = width * PressureAt(stroke, endProgress) * 0.5f * collapseScale;
                 AddFeatheredCircle(vertexHelper, SampleStrokePoint(stroke, endProgress) * collapseScale, radius, color, glowPass ? glowBlurPixels : 0f);
+            }
+        }
+
+        // 一笔往返相邻两段共用折点，内侧由两条带自然相交，外侧只填法线之间的扇形。
+        // 即使折返接近 180°，也不会生成长尖角或在折点重复盖两个圆头。
+        private void AddPressedTurn(VertexHelper helper, StrokeData before, StrokeData after, Color afterColor,
+            float collapse, bool outlinePass)
+        {
+            Vector2 turn = after.points[0];
+            Vector2 incoming = turn - before.points[before.points.Count - 2];
+            Vector2 outgoing = after.points[1] - turn;
+            if (incoming.sqrMagnitude < 0.0001f || outgoing.sqrMagnitude < 0.0001f) return;
+            float cross = incoming.x * outgoing.y - incoming.y * outgoing.x;
+            float sweep = Mathf.Atan2(cross, Vector2.Dot(incoming, outgoing));
+            float start = Mathf.Atan2(incoming.y, incoming.x) - Mathf.Sign(sweep) * Mathf.PI * 0.5f;
+            float scale = 1f - collapse;
+            float border = outlinePass ? PressOutlinePixels * pressedPixel : 0f;
+            // 回折的两条带会重叠，覆盖在上方的出笔段统一接管外弧，避免反色时冒出半个线头。
+            AddPressedArc(helper, turn * scale, start, sweep,
+                before.width * 0.5f * scale + border, after.width * 0.5f * scale + border,
+                afterColor);
+        }
+
+        private void AddPressedArc(VertexHelper helper, Vector2 center, float start, float sweep,
+            float fromRadius, float toRadius, Color color)
+        {
+            if (!HallMotionRuntimeGuards.IsFinite(center) || !HallMotionRuntimeGuards.IsFinite(start)
+                || !HallMotionRuntimeGuards.IsFinite(sweep) || Mathf.Abs(sweep) < 0.0001f
+                || !HallMotionRuntimeGuards.IsFinite(fromRadius) || !HallMotionRuntimeGuards.IsFinite(toRadius)) return;
+
+            // 每层固定 27 个顶点。半径衔接两段原有笔宽，芯和边使用相同的角采样。
+            const int steps = 12;
+            UIVertex vertex = UIVertex.simpleVert;
+            float feather = pressedPixel * 0.5f;
+            int origin = helper.currentVertCount;
+            AddCoverageVertex(helper, ref vertex, center, Vector2.zero, 0f, color, 0f, 0.5f);
+            for (int i = 0; i <= steps; i++)
+            {
+                float t = i / (float)steps;
+                float angle = start + sweep * t;
+                Vector2 normal = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                float radius = Mathf.Lerp(fromRadius, toRadius, t);
+                AddCoverageVertex(helper, ref vertex, center, normal, Mathf.Max(0f, radius - feather), color, t, 0.5f);
+                AddCoverageVertex(helper, ref vertex, center, normal, radius + feather, ClearAlpha(color), t, 1f);
+                if (i == 0) continue;
+                int prev = origin + 1 + (i - 1) * 2;
+                helper.AddTriangle(origin, prev, prev + 2);
+                helper.AddTriangle(prev, prev + 1, prev + 2);
+                helper.AddTriangle(prev + 2, prev + 1, prev + 3);
             }
         }
 
