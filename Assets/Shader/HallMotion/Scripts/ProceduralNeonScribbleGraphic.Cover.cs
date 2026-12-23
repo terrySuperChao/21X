@@ -123,11 +123,17 @@ namespace Miscalculation.HallMotion
             // 每段 8～16 个采样点。短而急的弯使用更密的采样，沿笔势平滑改变笔压。
             void Curve(float ax, float ay, float bx, float by, float x, float y, float diameter, int steps = 12)
             {
-                Vector2 a = pose.Local(ax,ay), b = pose.Local(bx,by), end = pose.Local(x,y);
+                SampleCurve(pose.Local(ax,ay), pose.Local(bx,by), pose.Local(x,y), diameter, steps);
+            }
+
+            void SampleCurve(Vector2 a, Vector2 b, Vector2 end, float diameter, int steps, float bias = 0f)
+            {
                 var points = line.points;
                 for (int n = 1; n <= steps && points.Count < CoverPointLimit; n++)
                 {
-                    float t = (float)n / steps, s = 1f - t;
+                    // 细回环把现有采样点集中到转弯处，起止点和弧长驱动的笔速不变。
+                    float u = (float)n / steps;
+                    float t = u + bias * u * (1f - u), s = 1f - t;
                     Vector2 p = previous * (s*s*s) + a * (3f*s*s*t) + b * (3f*s*t*t) + end * (t*t*t);
                     int k = points.Count;
                     Vector2 delta = p - points[k-1];
@@ -200,8 +206,14 @@ namespace Miscalculation.HallMotion
             if (extraCyan)
             {
                 Begin(true, 134, 211, 176, 488, 1);
-                Curve(227, 450, 324, 427, 328 + hook*39, 447, 4);
-                Curve(340 + hook*40, 468, 219, 506, 153, 500, 0.4f);
+                // 回环缩短时，固定的控制柄会越过转折点，形成多余的折返。
+                // 先应用随机形变和边界约束，再在转折点两侧放置等长、共线的控制柄。
+                Vector2 approach = pose.Local(227, 450);
+                Vector2 turn = pose.Local(328 + hook * 39, 447);
+                Vector2 departure = pose.Local(219, 506);
+                Vector2 tangent = (departure - approach) * 0.375f;
+                SampleCurve(approach, turn - tangent, turn, 4f, 12, 0.8f);
+                SampleCurve(turn + tangent, departure, pose.Local(153, 500), 0.4f, 12, -0.8f);
             }
             // 最后一笔沿字底探出，提笔后逐渐收尖。
             float tip = J(38f);
