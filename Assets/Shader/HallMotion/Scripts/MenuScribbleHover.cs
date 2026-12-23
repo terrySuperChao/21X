@@ -96,6 +96,7 @@ namespace Miscalculation.HallMotion
         private Vector2 labelVisualBasePosition;
         private Vector2 visualBasePosition;
         private Color labelBaseColor;
+        private Color strikeBaseColor;
         private float labelBaseOutlineWidth;
         private Color32 labelBaseOutlineColor;
         private Material labelBaseSharedMaterial;
@@ -235,6 +236,7 @@ namespace Miscalculation.HallMotion
             EnsureFixedHitTarget();
 
             random = new System.Random(unchecked(Environment.TickCount * 397) ^ seedSalt ^ GetInstanceID());
+            if (disabledStrike != null) strikeBaseColor = disabledStrike.color;
             labelBaseScale = labelVisualRoot != null ? labelVisualRoot.localScale : Vector3.one;
             visualBaseScale = interactionVisualRoot != null ? interactionVisualRoot.localScale : Vector3.one;
             labelVisualBasePosition = labelVisualRoot != null ? labelVisualRoot.anchoredPosition : Vector2.zero;
@@ -886,8 +888,13 @@ namespace Miscalculation.HallMotion
                 ForceInactiveImmediately();
             }
 
-            // 旧版程序化删除线只保留兼容引用。正式菜单的切图和置灰共用同一状态。
-            if (disabledStrike != null) disabledStrike.enabled = !interactable;
+            // 每次都从原色计算，避免重复刷新或重新打开菜单时叠乘透明度。
+            Color tint = new Color(1f, 1f, 1f, interactable ? 1f : 0.28f);
+            if (disabledStrike != null)
+            {
+                disabledStrike.color = strikeBaseColor * tint;
+                disabledStrike.enabled = !interactable;
+            }
             if (disabledSlash != null)
             {
                 disabledSlash.SetDisabledVisible(false);
@@ -895,13 +902,11 @@ namespace Miscalculation.HallMotion
             }
             if (label != null)
             {
-                label.color = interactable
-                    ? labelBaseColor
-                    : new Color(labelBaseColor.r, labelBaseColor.g, labelBaseColor.b, labelBaseColor.a * 0.28f);
+                label.color = labelBaseColor * tint;
             }
             if (shadowEcho != null)
             {
-                shadowEcho.color = new Color(0f, 0f, 0f, interactable ? 1f : 0.28f);
+                shadowEcho.color = Color.black * tint;
             }
             SetEchoesVisible(interactable && variant == MenuButtonVariant.Highlighted);
             ApplyEchoAndShadowPositions();
