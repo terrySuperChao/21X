@@ -90,6 +90,7 @@ public class BarrierView : MonoBehaviour, IBaseView
     private Miscalculation.Motion.Card.CardDealSequence levelDealPublic;
     private Miscalculation.Motion.Card.CardDealSequence levelDealHand;
     private Coroutine levelDealRoutine;
+    private Coroutine refreshDealRoutine;
  
     //订阅控制台的 CommandRequested
     public void bindOptionalConsole()
@@ -218,8 +219,10 @@ public class BarrierView : MonoBehaviour, IBaseView
 
         for (int i = 0; i < sequence.cards.Length; i++)
         {
-            sequence.cards[i].gameObject.GetComponent<RectTransform>().position = sequence.stage.targetSlots[i].position;
-            sequence.cards[i].gameObject.GetComponent<BarrierPoker>().setFace();
+            GameObject card = sequence.cards[i].gameObject;
+            card.SetActive(true);
+            card.GetComponent<RectTransform>().position = sequence.stage.targetSlots[i].position;
+            card.GetComponent<BarrierPoker>().setFace();
         }
     }
 
@@ -469,26 +472,123 @@ public class BarrierView : MonoBehaviour, IBaseView
         GameMessage.Instance.setHandleMessageComplete();
     }
 
-    private void refreshPokerType(BarrierDealType type, GameObject parent,int value) {
-        for (int i = parent.transform.childCount - 1; i > -1; i--){
-            GameObject child = parent.transform.GetChild(i).gameObject;
-            Poker poker = child.GetComponent<Poker>();
-            if (poker != null && poker.getPoker().getValue() != value)
-            {
-                Destroy(child);
-            }
+    //新发的牌从牌堆（stage.sourceAnchor）飞到目标槽位，已匹配保留的牌不动。
+    private List<Miscalculation.Motion.Card.CardDealRequest> collectRefreshDealRequests(
+        Miscalculation.Motion.Card.CardDealSequence sequence,
+        BarrierDealType type,
+        List<IPoker> oldPokers)
+    {
+        List<Miscalculation.Motion.Card.CardDealRequest> requests =
+            new List<Miscalculation.Motion.Card.CardDealRequest>();
+        if (sequence == null || sequence.cards == null) {
+            return requests;
         }
+
+        List<IPoker> pokers = BarrierDataMgr.Instance.getPokers(type);
+        int count = Mathf.Min(sequence.cards.Length, pokers.Count);
+        for (int i = 0; i < count; i++)
+        {
+            IPoker poker = pokers[i];
+            IPoker oldPoker = oldPokers != null && i < oldPokers.Count ? oldPokers[i] : null;
+            //重发只替换未匹配的牌：引用没变的槽位保留在桌面上，不重新发牌。
+            if (oldPoker != null && ReferenceEquals(oldPoker, poker) && poker.getValue() != 0) {
+                continue;
+            }
+
+            //先隐藏旧牌面，避免从牌堆起飞前露出上一轮的牌。
+            sequence.cards[i].gameObject.SetActive(false);
+            requests.Add(new Miscalculation.Motion.Card.CardDealRequest(sequence.cards[i], i));
+        }
+        return requests;
+    }
+
+    private IEnumerator playRefreshDeal(
+        Miscalculation.Motion.Card.CardDealSequence sequence,
+        List<Miscalculation.Motion.Card.CardDealRequest> requests,
+        Action onComplete)
+    {
+        Canvas.ForceUpdateCanvases();
+        yield return null;
+        yield return sequence.PlaySubset(requests);
+        this.refreshDealRoutine = null;
+        if (onComplete != null) {
+            onComplete();
+        }
+    }
+
+    private void refreshPokerType(BarrierDealType type, Miscalculation.Motion.Card.CardDealSequence sequence) {
+        int remain = type == BarrierDealType.npc
+            ? BarrierDataMgr.Instance.getRefreshNpcPokerNum()
+            : BarrierDataMgr.Instance.getRefreshPlayerPokerNum();
+        if (remain <= 0 || sequence == null) {
+            return;
+        }
+        //上一轮发牌动画没结束前不重复触发，避免同一张牌被两条动画同时控制。
+        if (this.levelDealRoutine != null || this.refreshDealRoutine != null) {
+            return;
+        }
+
+        //记录重发前的牌引用，重发后引用变化的槽位才是真正从牌堆补到的新牌。
+        List<IPoker> oldPokers = new List<IPoker>(BarrierDataMgr.Instance.getPokers(type));
+
         GameReqMgr.Instance.requestRefreshPoker(type);
         GameMessage.Instance.setHandleMessageComplete();
+
+        //重新读取重发后的牌数据并刷新界面（重发只替换未匹配的牌，已匹配的牌保留）
+        this.initDealCards(sequence, type);
+
+        //loadPokerRes 会重置选中态，已匹配的牌需要恢复选中框并留在原位。
+        if (BarrierDataMgr.Instance.getState() == BarrierState.matchPoker)
+        {
+            int matchPoint = type == BarrierDealType.npc
+                ? BarrierDataMgr.Instance.getMatchPointA()
+                : BarrierDataMgr.Instance.getMatchPointB();
+            GameObject matchedPoker = this.getDealCard(sequence, matchPoint);
+            if (matchedPoker != null) {
+                this.setPokerSelected(matchedPoker, true);
+            }
+        }
+
+        if (type == BarrierDealType.npc) {
+            this.showRefreshNpcPokerNum();
+        } else {
+            this.showRefreshPlayerPokerNum();
+        }
+
+        //动画配置缺失时退回到直接摆牌，避免新牌被隐藏后永远不显示。
+        if (sequence.player == null || sequence.stage == null) {
+            this.setCardPosition(sequence);
+            if (type == BarrierDealType.npc) {
+                this.setModePokerSuit();
+            }
+            return;
+        }
+
+        List<Miscalculation.Motion.Card.CardDealRequest> requests =
+            this.collectRefreshDealRequests(sequence, type, oldPokers);
+        if (requests.Count == 0) {
+            if (type == BarrierDealType.npc) {
+                this.setModePokerSuit();
+            }
+            return;
+        }
+
+        this.refreshDealRoutine = this.StartCoroutine(this.playRefreshDeal(sequence, requests, () => {
+            //公共牌落位后再刷新花色与标题，避免提前把新牌的信息显示出来。
+            if (type == BarrierDealType.npc) {
+                this.setModePokerSuit();
+            }
+        }));
     }
+
     public void onRefreshNpcPokerClick()
     {
-        this.showRefreshNpcPokerNum();
+        this.refreshPokerType(BarrierDealType.npc, this.levelDealPublic);
     }
 
     public void onRefreshPlayerPokerClick()
     {
-        this.showRefreshPlayerPokerNum();
+        this.refreshPokerType(BarrierDealType.player, this.levelDealHand);
     }
 
 

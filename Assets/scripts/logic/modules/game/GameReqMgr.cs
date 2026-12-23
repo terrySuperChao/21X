@@ -63,8 +63,7 @@ public class GameReqMgr : Singleton<GameReqMgr>
         }
         for (int i = 0; i < count; i++)
         {
-            BarrierDealPoker poker = BarrierDataMgr.Instance.dealPoker(type);
-            GameMessage.Instance.addMsg(GameConst.BARRIERVIEW_NEWPOKER, poker);
+            BarrierDataMgr.Instance.dealPoker(type);
         }
         GamePropertyMgr.Instance.save();
     }

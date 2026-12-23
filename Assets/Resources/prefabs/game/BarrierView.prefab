@@ -2459,7 +2459,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 26, y: 24}
+  m_SizeDelta: {x: 0, y: 24}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &5378327015858541567
 CanvasRenderer:
@@ -3718,7 +3718,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 26, y: 24}
+  m_SizeDelta: {x: 0, y: 24}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &5034465864018579350
 CanvasRenderer:
@@ -5933,7 +5933,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fc22914b4f918a34fa26cc917326d14e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  sureBtn: {fileID: 3075471743875800742}
   searchBtn: {fileID: 7733788497423586558}
   refreshNpcPokerBtn: {fileID: 6589320849740494085}
   refreshPlayerPokerBtn: {fileID: 5451027028658012890}
@@ -7621,7 +7620,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 26, y: 24}
+  m_SizeDelta: {x: 0, y: 24}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &6339893637302998089
 CanvasRenderer:

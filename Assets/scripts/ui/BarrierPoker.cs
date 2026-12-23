@@ -54,6 +54,10 @@ public class BarrierPoker : MonoBehaviour
     }
 
     private void addLobbySceneItem(GameObject gameObject, LobbyController controller) {
+        //重复进入/刷新牌面时会多次调用，避免重复挂同一组件
+        if (gameObject.GetComponent<LobbySceneItem>() != null) {
+            return;
+        }
         LobbySceneItem item = gameObject.AddComponent<LobbySceneItem>();
         item.target = gameObject.GetComponent<UnityEngine.UI.Image>();
         item.controller = controller;
