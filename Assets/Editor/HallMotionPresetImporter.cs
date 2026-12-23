@@ -27,12 +27,11 @@ public static class HallMotionPresetImporter
         try
         {
             string json = File.ReadAllText(sourcePath);
-            // 两个导入入口共用版本、算法、字段及有限值校验，以及四份资产的撤销操作。
+            // 两个入口共用完整校验与三份配置的撤销操作。旧 JSON 笔迹不写入手绘设置。
             var result = HallMotionWebJsonImporter.ImportJson(
                 json,
                 LoadRequired<HallMotionSettings>(SettingsDirectory + "HallMotionSettings.asset"),
                 LoadRequired<HallRainSettings>(SettingsDirectory + "HallRainSettings.asset"),
-                LoadRequired<MenuScribbleSettings>(SettingsDirectory + "MenuScribbleSettings.asset"),
                 LoadRequired<MenuInteractionSettings>(SettingsDirectory + "MenuInteractionSettings.asset"));
             if (!result.Success)
             {

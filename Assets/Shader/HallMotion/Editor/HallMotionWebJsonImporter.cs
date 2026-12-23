@@ -9,7 +9,7 @@ using UnityEngine;
 namespace Miscalculation.HallMotion.Editor
 {
     /// <summary>
-    /// 将 Web 动效实验台导出的完整 JSON 事务式写入四份 Unity Settings。
+    /// 校验完整的网页动效 JSON，只写入背景、雨和菜单交互三份设置。
     ///
     /// 这是纯 Editor 工具，不进入 Player，也不会在运行时增加轮询、GC 或绘制开销。
     /// 导入前先在临时 ScriptableObject 上完成 Schema、版本、必需字段和有限值校验；
@@ -19,7 +19,7 @@ namespace Miscalculation.HallMotion.Editor
     {
         public const string CurrentSchema = "com.miscalculation.hall-motion/v3";
 
-        // 1.0.15 沿用正式工程的 v11 连笔和 v2 雨效，仅接收明确核对过的版本。
+        // 旧版笔迹只参与导入校验。算法标识留在编辑器里，与手绘笔迹的运行时参数无关。
         private const string CustomPresetVersion = "1.0.15";
         private static readonly string[] CompatibleMotionVersions =
         {
@@ -66,6 +66,17 @@ namespace Miscalculation.HallMotion.Editor
             "opacity", "glow", "menuProtect", "coreProtect", "gustChance", "gustStrength", "algorithm"
         };
 
+        // 仅反序列化旧格式的算法和数字，用于版本、有限值校验。字符串字段仍由必填清单核对。
+        [Serializable]
+        private sealed class LegacyScribbleJson
+        {
+            public string algorithm;
+            public float minRegionWidth, leftOverflow, rightOverflow, verticalPadding, regionWidth, regionHeight;
+            public float lineCount, drawDurationMs, thickness, pressureVariation, tipResidualWidth;
+            public float entryLengthRatio, glowFadeAdvance, dryBrushFibers, splatterCount, splatterSize;
+            public float splatterSpread, wobble, loopiness, turnAngleDeg, glow, sampleCount, singleStrokePointCount;
+        }
+
         [Serializable]
         private sealed class WebJsonHeader
         {
@@ -74,7 +85,7 @@ namespace Miscalculation.HallMotion.Editor
             public string renderer;
             public string aspectRatio;
             public bool reducedMotion;
-            public MenuScribbleJson menuScribble;
+            public LegacyScribbleJson menuScribble;
             public MenuInteractionJson menuInteraction;
             public HallRainJson rain;
         }
@@ -98,7 +109,7 @@ namespace Miscalculation.HallMotion.Editor
         }
 
         /// <summary>
-        /// 一次性导入完整 Web JSON。测试可关闭 Undo、保存和场景刷新，以便只验证映射逻辑。
+        /// 兼容仍传入笔迹资产的旧调用。手绘笔迹独立配置，不参与读取、写入、撤销和保存。
         /// </summary>
         public static ImportResult ImportJson(
             string json,
@@ -110,21 +121,34 @@ namespace Miscalculation.HallMotion.Editor
             bool saveAssets = true,
             bool refreshOpenScenes = true)
         {
+            return ImportJson(json, motionSettings, rainSettings, interactionSettings, recordUndo, saveAssets, refreshOpenScenes);
+        }
+
+        /// <summary>导入三份配置。测试可关闭撤销、保存和场景刷新，单独验证映射。</summary>
+        public static ImportResult ImportJson(
+            string json,
+            HallMotionSettings motionSettings,
+            HallRainSettings rainSettings,
+            MenuInteractionSettings interactionSettings,
+            bool recordUndo = true,
+            bool saveAssets = true,
+            bool refreshOpenScenes = true)
+        {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
                 return Fail("请先停止 Play Mode，再导入网页 JSON。Settings 是持久化资产，不应在运行态修改。");
             }
 
-            if (motionSettings == null || rainSettings == null || scribbleSettings == null || interactionSettings == null)
+            if (motionSettings == null || rainSettings == null || interactionSettings == null)
             {
-                return Fail("四份目标 Settings 必须全部绑定：背景、雨、霓虹线和菜单交互缺一不可。");
+                return Fail("请绑定背景、雨和菜单交互三份配置。");
             }
 
             // 通过 Package Manager 安装时，Packages/ 下的内置示例资产是只读依赖。
             // 正式导入必须明确写入项目自身 Assets/ 下的副本，避免界面看似成功、
             // 实际参数在刷新或重新解析包后丢失。测试可通过 saveAssets=false 使用临时对象。
             if (saveAssets && !TryValidateWritableProjectAssets(
-                    new UnityEngine.Object[] { motionSettings, rainSettings, scribbleSettings, interactionSettings },
+                    new UnityEngine.Object[] { motionSettings, rainSettings, interactionSettings },
                     out string targetValidationError))
             {
                 return Fail(targetValidationError);
@@ -137,22 +161,19 @@ namespace Miscalculation.HallMotion.Editor
 
             HallMotionSettings motionPreview = ScriptableObject.CreateInstance<HallMotionSettings>();
             HallRainSettings rainPreview = ScriptableObject.CreateInstance<HallRainSettings>();
-            MenuScribbleSettings scribblePreview = ScriptableObject.CreateInstance<MenuScribbleSettings>();
             MenuInteractionSettings interactionPreview = ScriptableObject.CreateInstance<MenuInteractionSettings>();
 
             try
             {
                 EditorUtility.CopySerialized(motionSettings, motionPreview);
                 EditorUtility.CopySerialized(rainSettings, rainPreview);
-                EditorUtility.CopySerialized(scribbleSettings, scribblePreview);
                 EditorUtility.CopySerialized(interactionSettings, interactionPreview);
 
                 motionPreview.ApplyJson(json);
                 rainPreview.ApplyWebJson(json);
-                scribblePreview.ApplyWebJson(json);
                 interactionPreview.ApplyWebJson(json);
 
-                if (!AllImportedValuesAreFinite(motionPreview, rainPreview, scribblePreview, interactionPreview))
+                if (!AllImportedValuesAreFinite(motionPreview, rainPreview, header.menuScribble, interactionPreview))
                 {
                     return Fail("JSON 解析后出现 NaN 或 Infinity；为避免生成非法网格，本次没有写入任何资产。", header.motionVersion);
                 }
@@ -161,7 +182,6 @@ namespace Miscalculation.HallMotion.Editor
                 {
                     motionSettings,
                     rainSettings,
-                    scribbleSettings,
                     interactionSettings
                 };
 
@@ -170,7 +190,7 @@ namespace Miscalculation.HallMotion.Editor
                     : Array.Empty<ProceduralRainGraphic>();
                 ProceduralNeonScribbleGraphic[] scribbles = refreshOpenScenes
                     ? FindSceneObjects<ProceduralNeonScribbleGraphic>()
-                        .Where(graphic => graphic.Settings == scribbleSettings || graphic.InteractionSettings == interactionSettings)
+                        .Where(graphic => graphic.InteractionSettings == interactionSettings)
                         .ToArray()
                     : Array.Empty<ProceduralNeonScribbleGraphic>();
                 undoTargets.AddRange(rainLayers);
@@ -190,12 +210,10 @@ namespace Miscalculation.HallMotion.Editor
                 {
                     EditorUtility.CopySerialized(motionPreview, motionSettings);
                     EditorUtility.CopySerialized(rainPreview, rainSettings);
-                    EditorUtility.CopySerialized(scribblePreview, scribbleSettings);
                     EditorUtility.CopySerialized(interactionPreview, interactionSettings);
 
                     MarkAssetDirty(motionSettings);
                     MarkAssetDirty(rainSettings);
-                    MarkAssetDirty(scribbleSettings);
                     MarkAssetDirty(interactionSettings);
 
                     int refreshedRainLayers = 0;
@@ -203,7 +221,6 @@ namespace Miscalculation.HallMotion.Editor
                     {
                         refreshedRainLayers = RefreshOpenScenes(
                             rainSettings,
-                            scribbleSettings,
                             interactionSettings,
                             header.rain.enabled,
                             header.reducedMotion,
@@ -213,7 +230,10 @@ namespace Miscalculation.HallMotion.Editor
 
                     if (saveAssets)
                     {
-                        AssetDatabase.SaveAssets();
+                        // 仅保存导入目标，避免顺带写入美术正在调试的手绘笔迹等其他资源。
+                        AssetDatabase.SaveAssetIfDirty(motionSettings);
+                        AssetDatabase.SaveAssetIfDirty(rainSettings);
+                        AssetDatabase.SaveAssetIfDirty(interactionSettings);
                     }
 
                     if (recordUndo && undoGroup >= 0)
@@ -225,13 +245,9 @@ namespace Miscalculation.HallMotion.Editor
                     string compatibilityNote = compatibilityMode
                         ? $" 已兼容导入 v{header.motionVersion}，当前 Unity 工具版本为 v{HallMotionSettings.MotionVersion}。"
                         : string.Empty;
-                    if (header.menuScribble.algorithm != MenuScribbleSettings.AlgorithmVersion)
-                    {
-                        compatibilityNote += "旧版一笔往返参数已保留，路径改用上下均衡算法。多线并发不变。";
-                    }
                     return new ImportResult(
                         true,
-                        $"已同步背景、雨、霓虹线和菜单交互四组参数。刷新雨层 {refreshedRainLayers} 个。{compatibilityNote}",
+                        $"已导入背景、雨和菜单交互三组参数。旧版笔迹已校验并忽略，手绘笔迹配置未改动。刷新雨层 {refreshedRainLayers} 个。{compatibilityNote}",
                         header.motionVersion,
                         compatibilityMode,
                         refreshedRainLayers);
@@ -254,7 +270,6 @@ namespace Miscalculation.HallMotion.Editor
             {
                 UnityEngine.Object.DestroyImmediate(motionPreview);
                 UnityEngine.Object.DestroyImmediate(rainPreview);
-                UnityEngine.Object.DestroyImmediate(scribblePreview);
                 UnityEngine.Object.DestroyImmediate(interactionPreview);
             }
         }
@@ -266,13 +281,13 @@ namespace Miscalculation.HallMotion.Editor
                 string assetPath = AssetDatabase.GetAssetPath(target).Replace('\\', '/');
                 if (!AssetDatabase.Contains(target) || string.IsNullOrWhiteSpace(assetPath))
                 {
-                    error = $"{target.name} 不是已保存的项目资产。请先把四份 Settings 保存到 Assets/ 下，再执行导入。";
+                    error = $"{target.name} 不是已保存的项目资产。请先把三份配置保存到 Assets/ 下，再执行导入。";
                     return false;
                 }
 
                 if (!assetPath.StartsWith("Assets/", StringComparison.Ordinal))
                 {
-                    error = $"{target.name} 位于只读路径 {assetPath}。请将 Package/Sample 中的四份 Settings 复制到项目 Assets/ 下，并重新绑定后再导入。";
+                    error = $"{target.name} 位于只读路径 {assetPath}。请将 Package/Sample 中的三份配置复制到项目 Assets/ 下，并重新绑定后再导入。";
                     return false;
                 }
             }
@@ -362,15 +377,15 @@ namespace Miscalculation.HallMotion.Editor
                 return false;
             }
 
-            // Old known presets migrate PARAMETERS explicitly (see result note),
-            // not old random paths. New exports must carry the new algorithm ID.
+            // 先检查旧版 JSON 的版本与算法是否匹配，再忽略该组参数。
             bool usesBalancedStroke = header.motionVersion == HallMotionSettings.MotionVersion
                 || header.motionVersion == CustomPresetVersion;
             string expectedScribbleAlgorithm = usesBalancedStroke
-                ? MenuScribbleSettings.AlgorithmVersion : "xorshift32-neon-scribble-v10-soft-lift-fibers";
+                ? "xorshift32-neon-scribble-v11-balanced-soft-lift"
+                : "xorshift32-neon-scribble-v10-soft-lift-fibers";
             if (!string.Equals(header.menuScribble.algorithm, expectedScribbleAlgorithm, StringComparison.Ordinal))
             {
-                error = "霓虹线算法版本不匹配，已拒绝导入以避免 Web/Unity 路径表现漂移。";
+                error = "旧版笔迹算法标识与 JSON 动效版本不匹配，已取消导入。";
                 return false;
             }
 
@@ -495,7 +510,7 @@ namespace Miscalculation.HallMotion.Editor
         private static bool AllImportedValuesAreFinite(
             HallMotionSettings motion,
             HallRainSettings rain,
-            MenuScribbleSettings scribble,
+            LegacyScribbleJson scribble,
             MenuInteractionSettings interaction)
         {
             return Finite(
@@ -513,7 +528,8 @@ namespace Miscalculation.HallMotion.Editor
                     scribble.thickness, scribble.pressureVariation, scribble.tipResidualWidth,
                     scribble.entryLengthRatio, scribble.glowFadeAdvance, scribble.dryBrushFibers,
                     scribble.splatterSize, scribble.splatterSpread, scribble.wobble,
-                    scribble.loopiness, scribble.turnAngleDeg, scribble.glow)
+                    scribble.loopiness, scribble.turnAngleDeg, scribble.glow, scribble.regionWidth,
+                    scribble.lineCount, scribble.splatterCount, scribble.sampleCount, scribble.singleStrokePointCount)
                 && Finite(
                     interaction.hitPaddingX, interaction.hoverTextScale,
                     interaction.hoverEnterSeconds, interaction.hoverExitSeconds, interaction.pressScale,
@@ -534,7 +550,6 @@ namespace Miscalculation.HallMotion.Editor
 
         private static int RefreshOpenScenes(
             HallRainSettings rainSettings,
-            MenuScribbleSettings scribbleSettings,
             MenuInteractionSettings interactionSettings,
             bool rainEnabled,
             bool reducedMotion,
@@ -555,7 +570,7 @@ namespace Miscalculation.HallMotion.Editor
 
             foreach (ProceduralNeonScribbleGraphic scribble in recordedScribbles)
             {
-                if (scribble.Settings != scribbleSettings && scribble.InteractionSettings != interactionSettings) continue;
+                if (scribble == null || scribble.InteractionSettings != interactionSettings) continue;
                 scribble.RefreshLayout(true);
                 EditorUtility.SetDirty(scribble);
                 MarkOwningSceneDirty(scribble.gameObject);
@@ -597,20 +612,18 @@ namespace Miscalculation.HallMotion.Editor
 
     /// <summary>
     /// 面向策划/制作人的导入窗口。外部 JSON 可直接从 Downloads 选择，不要求先复制到 Assets。
-    /// 四份目标资产会优先从当前打开场景的实际引用解析，其次才使用标准路径或唯一同类型资产。
+    /// 三份目标资产会优先从当前打开场景的实际引用解析，其次才使用标准路径或唯一同类型资产。
     /// </summary>
     public sealed class HallMotionWebJsonImporterWindow : EditorWindow
     {
         private const string MotionSettingsPath = "Assets/Shader/HallMotion/Settings/HallMotionSettings.asset";
         private const string RainSettingsPath = "Assets/Shader/HallMotion/Settings/HallRainSettings.asset";
-        private const string ScribbleSettingsPath = "Assets/Shader/HallMotion/Settings/MenuScribbleSettings.asset";
         private const string InteractionSettingsPath = "Assets/Shader/HallMotion/Settings/MenuInteractionSettings.asset";
 
         private string jsonPath;
         private Vector2 scroll;
         private HallMotionSettings motionSettings;
         private HallRainSettings rainSettings;
-        private MenuScribbleSettings scribbleSettings;
         private MenuInteractionSettings interactionSettings;
         private MessageType resultType = MessageType.Info;
         private string resultMessage = "请选择网页实验台导出的完整 JSON。";
@@ -618,7 +631,7 @@ namespace Miscalculation.HallMotion.Editor
         [MenuItem("Tools/Miscalculation/Hall Motion/Import Web JSON...")]
         public static void OpenWindow()
         {
-            HallMotionWebJsonImporterWindow window = GetWindow<HallMotionWebJsonImporterWindow>(true, "Import Hall Motion JSON", true);
+            HallMotionWebJsonImporterWindow window = GetWindow<HallMotionWebJsonImporterWindow>(true, "导入主界面动效", true);
             window.minSize = new Vector2(520f, 430f);
             window.Show();
         }
@@ -633,7 +646,7 @@ namespace Miscalculation.HallMotion.Editor
             scroll = EditorGUILayout.BeginScrollView(scroll);
             EditorGUILayout.LabelField("主界面动效 Web JSON → Unity", EditorStyles.boldLabel);
             EditorGUILayout.HelpBox(
-                "仅接受完整的 16:9 Web 导出文件。导入会同时更新四组 Settings；所有字段先通过临时副本校验，成功后才写入，且支持 Ctrl+Z 撤销。",
+                "请选择完整的 16:9 网页导出文件。校验通过后更新背景、雨和菜单交互，支持 Ctrl+Z 撤销。旧版笔迹仅校验，手绘笔迹请在独立配置面板调整。",
                 MessageType.Info);
 
             EditorGUILayout.Space(8f);
@@ -649,10 +662,9 @@ namespace Miscalculation.HallMotion.Editor
 
             EditorGUILayout.Space(10f);
             EditorGUILayout.LabelField("2. 写入目标", EditorStyles.boldLabel);
-            motionSettings = (HallMotionSettings)EditorGUILayout.ObjectField("背景 Settings", motionSettings, typeof(HallMotionSettings), false);
-            rainSettings = (HallRainSettings)EditorGUILayout.ObjectField("雨 Settings", rainSettings, typeof(HallRainSettings), false);
-            scribbleSettings = (MenuScribbleSettings)EditorGUILayout.ObjectField("霓虹线 Settings", scribbleSettings, typeof(MenuScribbleSettings), false);
-            interactionSettings = (MenuInteractionSettings)EditorGUILayout.ObjectField("菜单交互 Settings", interactionSettings, typeof(MenuInteractionSettings), false);
+            motionSettings = (HallMotionSettings)EditorGUILayout.ObjectField("背景配置", motionSettings, typeof(HallMotionSettings), false);
+            rainSettings = (HallRainSettings)EditorGUILayout.ObjectField("雨效配置", rainSettings, typeof(HallRainSettings), false);
+            interactionSettings = (MenuInteractionSettings)EditorGUILayout.ObjectField("菜单交互配置", interactionSettings, typeof(MenuInteractionSettings), false);
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -660,9 +672,9 @@ namespace Miscalculation.HallMotion.Editor
                 {
                     AutoResolveTargets();
                 }
-                if (GUILayout.Button("选中四份资产"))
+                if (GUILayout.Button("选中三份资产"))
                 {
-                    Selection.objects = new UnityEngine.Object[] { motionSettings, rainSettings, scribbleSettings, interactionSettings }
+                    Selection.objects = new UnityEngine.Object[] { motionSettings, rainSettings, interactionSettings }
                         .Where(item => item != null)
                         .ToArray();
                 }
@@ -674,11 +686,10 @@ namespace Miscalculation.HallMotion.Editor
             bool ready = !string.IsNullOrEmpty(jsonPath)
                 && motionSettings != null
                 && rainSettings != null
-                && scribbleSettings != null
                 && interactionSettings != null;
             using (new EditorGUI.DisabledScope(!ready || EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                if (GUILayout.Button("校验并导入四组参数", GUILayout.Height(34f)))
+                if (GUILayout.Button("校验并导入三组参数", GUILayout.Height(34f)))
                 {
                     ImportSelectedJson();
                 }
@@ -696,12 +707,12 @@ namespace Miscalculation.HallMotion.Editor
             string initialDirectory = string.IsNullOrEmpty(jsonPath)
                 ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
                 : Path.GetDirectoryName(jsonPath);
-            string selected = EditorUtility.OpenFilePanel("选择 Hall Motion Web JSON", initialDirectory, "json");
+            string selected = EditorUtility.OpenFilePanel("选择主界面动效 JSON", initialDirectory, "json");
             if (string.IsNullOrEmpty(selected)) return;
 
             jsonPath = selected;
             resultType = MessageType.Info;
-            resultMessage = "文件已选择；点击下方按钮后才会修改 Settings。";
+            resultMessage = "已选择文件。点击下方导入按钮后才会修改配置。";
         }
 
         private void ImportSelectedJson()
@@ -722,7 +733,6 @@ namespace Miscalculation.HallMotion.Editor
                 json,
                 motionSettings,
                 rainSettings,
-                scribbleSettings,
                 interactionSettings);
             resultType = result.Success ? (result.CompatibilityMode ? MessageType.Warning : MessageType.Info) : MessageType.Error;
             resultMessage = result.Message;
@@ -740,7 +750,6 @@ namespace Miscalculation.HallMotion.Editor
         {
             motionSettings = FindReferencedMotionSettings() ?? FindAsset<HallMotionSettings>(MotionSettingsPath);
             rainSettings = FindReferencedRainSettings() ?? FindAsset<HallRainSettings>(RainSettingsPath);
-            scribbleSettings = FindReferencedScribbleSettings() ?? FindAsset<MenuScribbleSettings>(ScribbleSettingsPath);
             interactionSettings = FindReferencedInteractionSettings() ?? FindAsset<MenuInteractionSettings>(InteractionSettingsPath);
             Repaint();
         }
@@ -756,14 +765,6 @@ namespace Miscalculation.HallMotion.Editor
         private static HallRainSettings FindReferencedRainSettings()
         {
             return UniqueOrNull(UnityEngine.Object.FindObjectsOfType<ProceduralRainGraphic>(true)
-                .Where(graphic => !EditorUtility.IsPersistent(graphic) && graphic.Settings != null)
-                .Select(graphic => graphic.Settings)
-                .Distinct());
-        }
-
-        private static MenuScribbleSettings FindReferencedScribbleSettings()
-        {
-            return UniqueOrNull(UnityEngine.Object.FindObjectsOfType<ProceduralNeonScribbleGraphic>(true)
                 .Where(graphic => !EditorUtility.IsPersistent(graphic) && graphic.Settings != null)
                 .Select(graphic => graphic.Settings)
                 .Distinct());

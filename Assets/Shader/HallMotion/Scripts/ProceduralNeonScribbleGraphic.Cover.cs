@@ -4,21 +4,24 @@ using UnityEngine.UI;
 
 namespace Miscalculation.HallMotion
 {
-    // 新旧两种笔迹共用按钮的命中、状态机、材质和收束时序。这里仅负责封面曲线。
+    // 沿用菜单的输入和确认时序。新移入时读取参数，整次按下和收束复用同一组笔迹。
     public sealed partial class ProceduralNeonScribbleGraphic
     {
         private const float CoverMargin = 480f;
         private const int CoverStrokeLimit = 9;
         private const int CoverPointLimit = 100;
-        private const float CoverDurationMs = 240f;
-        private static readonly Color CoverCyan = new Color32(59, 255, 250, 255);
-        private static readonly Color CoverViolet = new Color32(198, 47, 219, 255);
+        private const float ReferenceDurationMs = 240f;
         private CoverSamples[] coverSamples;
+        private int strokeCount;
+        private float glowAlpha, outlinePixels, featherPixels;
 
         // 每个按钮首次使用时分配，后续移入复用。累计弧长使小圈和长扫笔的画速不依赖控制点密度。
         private sealed class CoverSamples
         {
-            public readonly StrokeData stroke = new StrokeData { points = new List<Vector2>(CoverPointLimit) };
+            public float delayMs, durationMs, width;
+            public Color color;
+            public bool cyan;
+            public readonly List<Vector2> points = new List<Vector2>(CoverPointLimit);
             public readonly float[] length = new float[CoverPointLimit];
             public readonly float[] radius = new float[CoverPointLimit];
             public readonly Vector2[] normal = new Vector2[CoverPointLimit];
@@ -55,13 +58,20 @@ namespace Miscalculation.HallMotion
 
         private void GenerateCover(uint seed, float textWidth)
         {
-            animationDurationSeconds = CoverDurationMs * 0.001f;
+            animationDurationSeconds = settings.durationMs * 0.001f;
+            float timeScale = settings.durationMs / ReferenceDurationMs;
+            glowAlpha = settings.glowPercent / 100f;
+            outlinePixels = settings.outlinePixels;
+            featherPixels = settings.featherPixels;
+            float variation = settings.variation;
+            if (variation == 0f) seed = 0;
             if (coverSamples == null) coverSamples = new CoverSamples[CoverStrokeLimit];
             // Seed 0 是可重现的封面原稿。正式交互只产生非零种子，不消耗玩法随机序列。
             XorShift32 rng = new XorShift32(seed ^ 0x7f4a7c15u);
             rng.Next();
             rng.Next();
-            float J(float range) => seed == 0 ? 0f : ((float)rng.Next() * 2f - 1f) * range;
+            float Sample() => seed == 0 ? 0f : (float)rng.Next() * 2f - 1f;
+            float J(float range) => Sample() * range * variation;
             float stretch = Mathf.Clamp(1f + (textWidth - 120f) / 425f, 0.82f, 3f);
             // 长文本中心向右移动，倾斜后的左下方离下一行更近。
             float lowerLimit = Mathf.Lerp(46f, 35f, Mathf.InverseLerp(120f, 216f, textWidth));
@@ -71,8 +81,14 @@ namespace Miscalculation.HallMotion
             float hook = J(1f);
             float loop = J(1f);
             float sweep = J(1f);
-            bool spare = J(1f) > 0.58f;
-            bool extra = J(1f) > 0.28f;
+            // 保留原来的两次抽样顺序和默认概率，造型幅度不改变笔数分布。
+            bool skipViolet = Sample() > 0.58f;
+            bool extraCyan = Sample() > 0.28f;
+            if (seed != 0 && settings.strokeCountMode != MenuScribbleSettings.CountMode.Random)
+            {
+                skipViolet = settings.strokeCountMode == MenuScribbleSettings.CountMode.Seven;
+                extraCyan = settings.strokeCountMode == MenuScribbleSettings.CountMode.Nine;
+            }
 
             CoverSamples line = null;
             BrushPose pose = default;
@@ -80,33 +96,31 @@ namespace Miscalculation.HallMotion
             float previousWidth = 0f;
             void Begin(bool cyan, float start, float end, float x, float y, float diameter)
             {
-                int i = strokes.Count;
+                int i = strokeCount++;
                 line = coverSamples[i] ?? (coverSamples[i] = new CoverSamples());
-                StrokeData stroke = line.stroke;
-                stroke.points.Clear();
-                stroke.color = cyan ? CoverCyan : CoverViolet;
-                stroke.colorRole = cyan ? StrokeColorRole.Primary : StrokeColorRole.Secondary;
-                stroke.delayMs = start;
-                stroke.durationMs = end - start;
+                line.points.Clear();
+                line.color = cyan ? settings.cyanInk : settings.violetInk;
+                line.cyan = cyan;
+                line.delayMs = start * timeScale;
+                line.durationMs = (end - start) * timeScale;
                 pose = new BrushPose {
                     stretch = stretch * (1f + J(0.10f)), rise = 1f + density + J(0.095f),
                     shear = lean + J(6f), bend = J(7f), offset = lift + J(5f),
-                    reach = J(15f), weight = 1f + J(0.14f), drag = J(0.38f), lowerLimit = lowerLimit
+                    reach = J(15f), weight = (1f + J(0.14f)) * settings.widthMultiplier, drag = J(0.38f), lowerLimit = lowerLimit
                 };
-                stroke.width = diameter * pose.weight;
+                line.width = diameter * pose.weight;
                 previous = pose.Local(x,y);
                 previousWidth = diameter;
-                stroke.points.Add(previous);
-                line.radius[0] = stroke.width * 0.5f;
+                line.points.Add(previous);
+                line.radius[0] = line.width * 0.5f;
                 line.length[0] = 0f;
-                strokes.Add(stroke);
             }
 
             // 每段 8～16 个采样点。短而急的弯使用更密的采样，沿笔势平滑改变笔压。
             void Curve(float ax, float ay, float bx, float by, float x, float y, float diameter, int steps = 12)
             {
                 Vector2 a = pose.Local(ax,ay), b = pose.Local(bx,by), end = pose.Local(x,y);
-                var points = line.stroke.points;
+                var points = line.points;
                 for (int n = 1; n <= steps && points.Count < CoverPointLimit; n++)
                 {
                     float t = (float)n / steps, s = 1f - t;
@@ -145,7 +159,7 @@ namespace Miscalculation.HallMotion
             Curve(221, 488, 155, 504, 124 + sweep*26, 511, 6);
             Curve(116 + sweep*26, 513, 118 + sweep*26, 515, 124 + sweep*26, 516, 5, 8);
             Curve(151, 522, 206, 523, 224, 516, 1.2f);
-            if (!spare)
+            if (!skipViolet)
             {
                 Begin(false, 70, 145, 169, 525, 1);
                 Curve(256, 497, 334, 489, 376, 471, 5.5f);
@@ -171,7 +185,7 @@ namespace Miscalculation.HallMotion
             Curve(401, 446, 315, 470, 227, 495, 7.5f);
             Curve(172, 511, 137, 520, 105, 530, 5);
             Curve(84, 536, 70, 539, 50 + J(36), 545 + J(10), 0.3f, 8);
-            if (extra)
+            if (extraCyan)
             {
                 Begin(true, 134, 211, 176, 488, 1);
                 Curve(227, 450, 324, 427, 328 + hook*39, 447, 4);
@@ -209,12 +223,11 @@ namespace Miscalculation.HallMotion
             pressedPixel = ScreenPixelInLocalUnits();
             for (int layer = 0; layer < 2; layer++)
             {
-                for (int i = 0; i < strokes.Count; i++)
+                for (int i = 0; i < strokeCount; i++)
                 {
                     var path = coverSamples[i];
-                    var stroke = path.stroke;
-                    float t = Mathf.Clamp01((elapsedMs - stroke.delayMs) / stroke.durationMs);
-                    if (t <= 0f || stroke.points.Count < 2) continue;
+                    float t = Mathf.Clamp01((elapsedMs - path.delayMs) / path.durationMs);
+                    if (t <= 0f || path.points.Count < 2) continue;
                     // 略微加速后甩出，末尾减速，但不在每一个贝塞尔接点停笔。
                     float progress = Mathf.Lerp(t, SmoothStep01(t), 0.38f);
                     DrawCoverLayer(helper, path, progress, 1f - collapse, layer == 0);
@@ -224,27 +237,26 @@ namespace Miscalculation.HallMotion
 
         private void DrawCoverLayer(VertexHelper helper, CoverSamples path, float progress, float scale, bool under)
         {
-            StrokeData stroke = path.stroke;
-            int last = stroke.points.Count - 1;
+            int last = path.points.Count - 1;
             float limit = path.length[last] * progress;
             float pixel = pressedPixel;
             bool glow = under && !monochrome;
-            Color color = ResolveStrokeColor(stroke);
-            if (glow) color.a = 0.068f;
+            Color color = ResolveStrokeColor(path);
+            if (glow) color.a = glowAlpha;
             else if (under) color = ResolveStrokeOutlineColor(color);
-            float border = under && monochrome ? PressOutlinePixels * pixel : 0f;
-            float feather = pixel * (glow ? 4.5f : monochrome ? PressFeatherPixels : 0.63f);
+            float border = under && monochrome ? outlinePixels * pixel : 0f;
+            float feather = pixel * (glow ? 4.5f : monochrome ? featherPixels : 0.63f);
             UIVertex v = UIVertex.simpleVert;
             for (int j = 0; j <= last; j++)
             {
-                Vector2 pos = stroke.points[j];
+                Vector2 pos = path.points[j];
                 Vector2 normal = path.normal[j];
                 float radius = path.radius[j];
                 bool tip = path.length[j] >= limit || j == last;
                 if (tip && j > 0 && path.length[j] > limit)
                 {
                     float f = Mathf.InverseLerp(path.length[j-1], path.length[j], limit);
-                    pos = Vector2.Lerp(stroke.points[j-1], pos, f);
+                    pos = Vector2.Lerp(path.points[j-1], pos, f);
                     normal = Vector2.Lerp(path.normal[j-1], normal, f).normalized;
                     radius = Mathf.Lerp(path.radius[j-1], radius, f);
                 }
@@ -274,7 +286,7 @@ namespace Miscalculation.HallMotion
                 {
                     // 圆帽仅用于真实起点及活动笔尖。曲线内部没有分段封口。
                     Vector2 n = path.normal[0];
-                    AddPressedArc(helper, stroke.points[0] * scale, Mathf.Atan2(n.y,n.x), Mathf.PI,
+                    AddPressedArc(helper, path.points[0] * scale, Mathf.Atan2(n.y,n.x), Mathf.PI,
                         path.radius[0]*scale+border, path.radius[0]*scale+border, color, feather);
                     AddPressedArc(helper, pos, Mathf.Atan2(-normal.y,-normal.x), Mathf.PI, radius, radius, color, feather);
                 }
