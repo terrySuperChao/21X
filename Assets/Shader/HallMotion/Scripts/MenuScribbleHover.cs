@@ -31,14 +31,13 @@ namespace Miscalculation.HallMotion
         IDeselectHandler,
         ISubmitHandler
     {
-        // Fixed hover shadow from the approved art reference. These values are intentionally
-        // constants rather than designer parameters: distance 2px, spread 98%, size 3px,
-        // angle -3 degrees, #000000 at 100% opacity.
-        private const float HoverShadowDistancePixels = 2f;
-        private const float HoverShadowSizePixels = 3f;
-        private const float HoverShadowAngleDegrees = -3f;
-        private const float HoverShadowSoftness = 0.02f;
-        private const float WebPixelToTmpOutlineScale = 1.6f;
+        // CoDesign 封面 1920×1080。黑影导出为 -2px 0 0 3px，青紫两层按原图取样。
+        // 按钮的霓虹笔迹仍使用动效预设中的颜色。
+        private static readonly Color32 HighlightCyan = new Color32(68, 242, 255, 255);
+        private static readonly Color32 HighlightMagenta = new Color32(201, 45, 226, 255);
+        private static readonly Vector2 CyanOffset = new Vector2(-10f, 1f);
+        private static readonly Vector2 ShadowOffset = new Vector2(-2f, 0f);
+        private const float ShadowSpreadPixels = 3f;
 
         [Header("State")]
         [Tooltip("现有业务 Button。留空时自动读取同物体上的 Button；不会替换或清空原有 onClick。")]
@@ -100,12 +99,13 @@ namespace Miscalculation.HallMotion
         private float labelBaseOutlineWidth;
         private Color32 labelBaseOutlineColor;
         private Material labelBaseSharedMaterial;
-        private Material shadowOutlineMaterial;
-        private int shadowMaterialFontInstanceId;
+        private Material shadowMaterial;
+        private Material magentaMaterial;
+        private float hoverDilation;
         private int baseMaterialFontInstanceId;
         private float hoverVisualProgress;
         private float highlightPromptProgress;
-        private bool warnedUnsupportedOutlineMaterial;
+        private bool warnedUnsupportedShadowMaterial;
         private bool pointerInside;
         private bool focused;
         private bool selectedByPointer;
@@ -255,7 +255,6 @@ namespace Miscalculation.HallMotion
                 EnsureHighlightEchoes();
             }
             SyncEchoAppearance();
-            ApplyEchoAndShadowPositions();
 
             // v1.0.11 removes the disabled strike. Existing scenes may still deserialize the
             // historical object; deactivate it instead of destroying user-authored hierarchy.
@@ -293,6 +292,7 @@ namespace Miscalculation.HallMotion
         private void OnDestroy()
         {
             TMPro_EventManager.TEXT_CHANGED_EVENT.Remove(OnTextChanged);
+            ReleaseShadowMaterials();
         }
 
         private void OnDisable()
@@ -333,7 +333,11 @@ namespace Miscalculation.HallMotion
             var next = highlighted ? MenuButtonVariant.Highlighted : MenuButtonVariant.Standard;
             if (variant == next) return;
             variant = next;
-            if (highlighted && autoCreateHighlightEchoes) EnsureHighlightEchoes();
+            if (highlighted && autoCreateHighlightEchoes)
+            {
+                EnsureHighlightEchoes();
+                SyncEchoAppearance();
+            }
             if (highlightRoutine != null) StopCoroutine(highlightRoutine);
             highlightRoutine = null;
             highlightPromptProgress = 0f;
@@ -751,8 +755,6 @@ namespace Miscalculation.HallMotion
             Vector2 fromVisualPosition = interactionVisualRoot != null ? interactionVisualRoot.anchoredPosition : visualBasePosition;
             Vector2 toVisualPosition = visualBasePosition + (active ? new Vector2(18f, 0f) : Vector2.zero);
             // 菜单倾角由 Prefab 的视觉层固定，悬停只改变位移、大小和颜色。
-            float fromShadowOutline = shadowEcho != null ? shadowEcho.outlineWidth : 0f;
-            float targetShadowOutline = active ? CalculateHoverShadowOutlineWidth() : 0f;
             Color fromColor = label != null ? label.color : labelBaseColor;
             Color toColor = active ? Color.white : labelBaseColor;
             float fromHoverProgress = hoverVisualProgress;
@@ -772,11 +774,6 @@ namespace Miscalculation.HallMotion
                 {
                     label.color = Color.LerpUnclamped(fromColor, toColor, eased);
                 }
-                if (shadowEcho != null)
-                {
-                    shadowEcho.outlineWidth = Mathf.Lerp(fromShadowOutline, targetShadowOutline, eased);
-                    shadowEcho.outlineColor = Color.black;
-                }
                 ApplyEchoAndShadowPositions();
                 elapsed += Time.unscaledDeltaTime;
                 yield return null;
@@ -792,25 +789,8 @@ namespace Miscalculation.HallMotion
             {
                 label.color = toColor;
             }
-            if (shadowEcho != null)
-            {
-                shadowEcho.outlineWidth = targetShadowOutline;
-                shadowEcho.outlineColor = Color.black;
-            }
             ApplyEchoAndShadowPositions();
             hoverRoutine = null;
-        }
-
-        private float CalculateHoverShadowOutlineWidth()
-        {
-            if (label == null) return 0f;
-            // Parent scaling would otherwise enlarge the effect together with the label.
-            // Divide by the final hover scale so the approved 3px size stays a screen-pixel
-            // value at every designer-selected text scale, including the new 2x maximum.
-            float finalScale = Mathf.Max(1f, Settings.hoverTextScale);
-            return Mathf.Clamp01(
-                HoverShadowSizePixels * WebPixelToTmpOutlineScale
-                / (Mathf.Max(1f, label.fontSize) * finalScale));
         }
 
         private void AnimatePress(bool active)
@@ -924,6 +904,7 @@ namespace Miscalculation.HallMotion
                 shadowEcho.color = new Color(0f, 0f, 0f, interactable ? 1f : 0.28f);
             }
             SetEchoesVisible(interactable && variant == MenuButtonVariant.Highlighted);
+            ApplyEchoAndShadowPositions();
         }
 
         private IEnumerator HighlightPromptLoop()
@@ -982,11 +963,6 @@ namespace Miscalculation.HallMotion
                 label.outlineWidth = labelBaseOutlineWidth;
                 label.outlineColor = labelBaseOutlineColor;
             }
-            if (shadowEcho != null)
-            {
-                shadowEcho.outlineWidth = 0f;
-                shadowEcho.outlineColor = Color.black;
-            }
             ApplyEchoAndShadowPositions();
         }
 
@@ -994,50 +970,58 @@ namespace Miscalculation.HallMotion
         {
             if (label == null) return;
             int currentFontId = label.font != null ? label.font.GetInstanceID() : 0;
-            if (labelBaseSharedMaterial != null && baseMaterialFontInstanceId == currentFontId)
+            if (labelBaseSharedMaterial != null && baseMaterialFontInstanceId == currentFontId
+                && labelBaseSharedMaterial == label.fontSharedMaterial)
             {
                 return;
             }
+            ReleaseShadowMaterials();
             labelBaseSharedMaterial = label.fontSharedMaterial != null
                 ? label.fontSharedMaterial
                 : label.font != null ? label.font.material : null;
             baseMaterialFontInstanceId = currentFontId;
         }
 
-        private void EnsureShadowOutlineMaterial()
+        private void ReleaseShadowMaterials()
         {
-            if (label == null || shadowEcho == null) return;
-            int currentFontId = label.font != null ? label.font.GetInstanceID() : 0;
-            if (shadowOutlineMaterial != null && shadowMaterialFontInstanceId == currentFontId) return;
+            if (shadowMaterial != null) Destroy(shadowMaterial);
+            if (magentaMaterial != null) Destroy(magentaMaterial);
+            shadowMaterial = magentaMaterial = null;
+        }
 
-            RefreshBaseFontMaterial();
-            shadowEcho.fontSharedMaterial = labelBaseSharedMaterial;
-
-            // The main label keeps its authored material. Only the hidden black duplicate owns
-            // a private OUTLINE_ON instance, so the fixed shadow can expand without mutating
-            // shared fonts or emitting label-layout change callbacks every hover frame.
-            shadowOutlineMaterial = shadowEcho.fontMaterial;
-            shadowMaterialFontInstanceId = currentFontId;
-            if (shadowOutlineMaterial == null
-                || !shadowOutlineMaterial.HasProperty(ShaderUtilities.ID_OutlineWidth)
-                || !shadowOutlineMaterial.HasProperty(ShaderUtilities.ID_OutlineColor))
+        // 同色实心扩边用 TMP 自带的 FaceDilate，不动正文或共享字体材质。
+        // SDF 的有效距离为 (GradientScale - 1) 个图集像素，再按字号和悬停缩放换算。
+        private float ShadowDilation(float textScale)
+        {
+            if (label.font == null || labelBaseSharedMaterial == null) return 0f;
+            if (!labelBaseSharedMaterial.HasProperty(ShaderUtilities.ID_FaceDilate)
+                || !labelBaseSharedMaterial.HasProperty(ShaderUtilities.ID_GradientScale))
             {
-                if (!warnedUnsupportedOutlineMaterial)
+                if (!warnedUnsupportedShadowMaterial)
                 {
-                    warnedUnsupportedOutlineMaterial = true;
-                    Debug.LogWarning("Menu hover shadow requires a TMP SDF material with _OutlineWidth and _OutlineColor. The label remains usable but the fixed shadow expansion is unavailable.", this);
+                    warnedUnsupportedShadowMaterial = true;
+                    Debug.LogWarning("Menu shadow spread requires a TMP distance field font.", this);
                 }
-                return;
+                return 0f;
             }
+            var face = label.font.faceInfo;
+            float range = labelBaseSharedMaterial.GetFloat(ShaderUtilities.ID_GradientScale) - 1f;
+            float pixels = range * label.fontSize * face.scale * textScale / Mathf.Max(1f, face.pointSize);
+            return pixels > 0f ? Mathf.Clamp01(ShadowSpreadPixels / pixels) : 0f;
+        }
 
-            shadowOutlineMaterial.EnableKeyword(ShaderUtilities.Keyword_Outline);
-            if (shadowOutlineMaterial.HasProperty(ShaderUtilities.ID_OutlineSoftness))
+        private void PrepareShadow(TMP_Text echo, ref Material material, float dilation)
+        {
+            if (echo == null || dilation <= 0f) return;
+            if (material == null)
             {
-                shadowOutlineMaterial.SetFloat(ShaderUtilities.ID_OutlineSoftness, HoverShadowSoftness);
+                material = new Material(labelBaseSharedMaterial) { hideFlags = HideFlags.DontSave };
             }
-            shadowEcho.outlineColor = Color.black;
-            shadowEcho.outlineWidth = 0f;
-            shadowEcho.UpdateMeshPadding();
+            material.SetFloat(ShaderUtilities.ID_FaceDilate, dilation);
+            echo.fontSharedMaterial = material;
+            // 按最大外扩预留网格，悬停补间仅写材质参数，避免逐帧重算 TMP 布局。
+            echo.UpdateMeshPadding();
+            echo.SetVerticesDirty();
         }
 
         private void EnsureTextShadow()
@@ -1045,22 +1029,19 @@ namespace Miscalculation.HallMotion
             if (label == null) return;
             if (shadowEcho == null)
             {
-                shadowEcho = CreateEcho("MenuTextShadow", new Color32(3, 2, 5, 255));
+                shadowEcho = CreateEcho("MenuTextShadow", Color.black);
             }
             if (shadowEcho != null)
             {
                 shadowEcho.transform.SetSiblingIndex(0);
-                EnsureShadowOutlineMaterial();
             }
         }
 
         private void EnsureHighlightEchoes()
         {
             if (label == null) return;
-            if (cyanEcho == null) cyanEcho = CreateEcho("HighlightEcho_Cyan", Settings.highlightCyan);
-            if (magentaEcho == null) magentaEcho = CreateEcho("HighlightEcho_Magenta", Settings.highlightMagenta);
-            SyncEchoAppearance();
-            ApplyEchoAndShadowPositions();
+            if (cyanEcho == null) cyanEcho = CreateEcho("HighlightEcho_Cyan", HighlightCyan);
+            if (magentaEcho == null) magentaEcho = CreateEcho("HighlightEcho_Magenta", HighlightMagenta);
         }
 
         private TMP_Text CreateEcho(string objectName, Color echoColor)
@@ -1080,32 +1061,22 @@ namespace Miscalculation.HallMotion
         {
             if (label == null) return;
             RefreshBaseFontMaterial();
-            CopyLabelToEcho(shadowEcho, new Color32(3, 2, 5, 255));
-            CopyLabelToEcho(cyanEcho, Settings.highlightCyan);
-            CopyLabelToEcho(magentaEcho, Settings.highlightMagenta);
-            EnsureShadowOutlineMaterial();
-            ApplyEchoAndShadowPositions();
+            CopyLabelToEcho(shadowEcho, Color.black, shadowMaterial);
+            CopyLabelToEcho(cyanEcho, HighlightCyan);
+            CopyLabelToEcho(magentaEcho, HighlightMagenta, magentaMaterial);
+            hoverDilation = ShadowDilation(Settings.hoverTextScale);
+            PrepareShadow(shadowEcho, ref shadowMaterial, hoverDilation);
+            if (magentaEcho != null) PrepareShadow(magentaEcho, ref magentaMaterial, ShadowDilation(1f));
         }
 
-        private void CopyLabelToEcho(TMP_Text echo, Color echoColor)
+        private void CopyLabelToEcho(TMP_Text echo, Color echoColor, Material material = null)
         {
             if (echo == null) return;
             echo.text = label.text;
-            bool fontChanged = echo.font != label.font;
             echo.font = label.font;
-            bool isHoverShadow = echo == shadowEcho;
-            // Cyan/magenta echoes always use the authored material. The black hover shadow keeps
-            // one private OUTLINE_ON material while the font is unchanged, preventing repeated
-            // material allocation during text/layout synchronization.
-            if (!isHoverShadow || fontChanged || shadowOutlineMaterial == null)
-            {
-                echo.fontSharedMaterial = labelBaseSharedMaterial != null ? labelBaseSharedMaterial : label.fontSharedMaterial;
-                if (isHoverShadow)
-                {
-                    shadowOutlineMaterial = null;
-                    shadowMaterialFontInstanceId = 0;
-                }
-            }
+            echo.fontSharedMaterial = material != null ? material : labelBaseSharedMaterial;
+            echo.enableWordWrapping = label.enableWordWrapping;
+            echo.margin = label.margin;
             echo.fontSize = label.fontSize;
             echo.fontStyle = label.fontStyle;
             echo.fontWeight = label.fontWeight;
@@ -1116,7 +1087,8 @@ namespace Miscalculation.HallMotion
             echo.paragraphSpacing = label.paragraphSpacing;
             echo.overflowMode = label.overflowMode;
             echo.richText = label.richText;
-            echo.color = echoColor;
+            // 黑影透明度始终随禁用状态，切换高亮或刷新排版不能覆盖它。
+            if (echo != shadowEcho) echo.color = echoColor;
             RectTransform source = label.rectTransform;
             RectTransform target = echo.rectTransform;
             target.anchorMin = source.anchorMin;
@@ -1151,36 +1123,37 @@ namespace Miscalculation.HallMotion
             Vector2 basePosition = labelVisualRoot == label.rectTransform
                 ? labelVisualBasePosition
                 : label.rectTransform.anchoredPosition;
-            Vector2 idleCyan = new Vector2(-1f, 1f);
-            Vector2 hoverCyan = new Vector2(-2f, 1f);
-            Vector2 promptCyan = new Vector2(-Settings.highlightPromptOffset, 1f);
-            Vector2 idleMagenta = new Vector2(2f, -2f);
-            Vector2 hoverMagenta = new Vector2(3f, -2f);
-            Vector2 promptMagenta = new Vector2(Settings.highlightPromptOffset, -1f);
-            Vector2 cyanOffset = Vector2.LerpUnclamped(idleCyan, hoverCyan, hoverVisualProgress);
-            Vector2 magentaOffset = Vector2.LerpUnclamped(idleMagenta, hoverMagenta, hoverVisualProgress);
-            cyanOffset = Vector2.LerpUnclamped(cyanOffset, promptCyan, highlightPromptProgress);
-            magentaOffset = Vector2.LerpUnclamped(magentaOffset, promptMagenta, highlightPromptProgress);
-            if (cyanEcho != null) cyanEcho.rectTransform.anchoredPosition = basePosition + cyanOffset;
-            if (magentaEcho != null) magentaEcho.rectTransform.anchoredPosition = basePosition + magentaOffset;
-
-            Vector2 idleShadow = variant == MenuButtonVariant.Highlighted
-                ? new Vector2(3f, -4f)
-                : new Vector2(2f, -3f);
-            float shadowRadians = HoverShadowAngleDegrees * Mathf.Deg2Rad;
-            // 蓝湖的投影角度以“左”为 0°，与常规数学/CSS 的“右”为 0° 相差
-            // 180°。因此 -3° 必须落在文字左侧并略微向下；Unity UI 本地 Y 轴
-            // 向上，所以屏幕空间向下最终对应负的本地 Y。
-            Vector2 fixedScreenOffset = new Vector2(
-                -Mathf.Cos(shadowRadians) * HoverShadowDistancePixels,
-                Mathf.Sin(shadowRadians) * HoverShadowDistancePixels);
-            float currentHoverScale = Mathf.LerpUnclamped(1f, Mathf.Max(1f, Settings.hoverTextScale), hoverVisualProgress);
-            bool offsetIsScaledByParent = labelVisualRoot != null && shadowEcho != null
-                && shadowEcho.transform.IsChildOf(labelVisualRoot);
-            Vector2 fixedLocalOffset = fixedScreenOffset / (offsetIsScaledByParent ? currentHoverScale : 1f);
-            Vector2 shadowOffset = Vector2.LerpUnclamped(idleShadow, fixedLocalOffset, hoverVisualProgress);
-            shadowOffset = Vector2.LerpUnclamped(shadowOffset, new Vector2(4f, -5f), highlightPromptProgress);
-            if (shadowEcho != null) shadowEcho.rectTransform.anchoredPosition = basePosition + shadowOffset;
+            // 让投影沿画布水平方向偏移，抵消固定倾角和悬停放大。按下时仍与整组一起缩放。
+            Quaternion toLocal = Quaternion.Inverse(label.rectTransform.parent.rotation) * transform.rotation;
+            float scale = labelVisualRoot != null && labelVisualRoot != label.rectTransform
+                ? Mathf.Lerp(1f, Settings.hoverTextScale, hoverVisualProgress) : 1f;
+            Vector2 localShadow = (Vector2)(toLocal * ShadowOffset) / scale;
+            bool highlighted = variant == MenuButtonVariant.Highlighted && previousInteractable;
+            if (highlighted)
+            {
+                float prompt = Settings.highlightPromptOffset * highlightPromptProgress;
+                float alpha = 1f - hoverVisualProgress;
+                if (cyanEcho != null)
+                {
+                    Vector2 cyan = CyanOffset + Vector2.left * prompt;
+                    cyanEcho.rectTransform.anchoredPosition = basePosition + (Vector2)(toLocal * cyan) / scale;
+                    cyanEcho.canvasRenderer.SetAlpha(alpha);
+                }
+                if (magentaEcho != null)
+                {
+                    Vector2 magenta = ShadowOffset + Vector2.right * prompt;
+                    magentaEcho.rectTransform.anchoredPosition = basePosition + (Vector2)(toLocal * magenta) / scale;
+                    magentaEcho.canvasRenderer.SetAlpha(alpha);
+                }
+            }
+            if (shadowEcho != null)
+            {
+                Vector2 idle = highlighted ? localShadow : new Vector2(2f, -3f);
+                shadowEcho.rectTransform.anchoredPosition = basePosition + Vector2.Lerp(idle, localShadow, hoverVisualProgress);
+                shadowEcho.canvasRenderer.SetAlpha(highlighted ? hoverVisualProgress : 1f);
+                if (shadowMaterial != null)
+                    shadowMaterial.SetFloat(ShaderUtilities.ID_FaceDilate, hoverDilation * hoverVisualProgress);
+            }
             if (labelVisualRoot != null)
             {
                 labelVisualRoot.anchoredPosition = labelVisualBasePosition + new Vector2(highlightPromptProgress, 0f);
