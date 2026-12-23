@@ -15,7 +15,10 @@ namespace Miscalculation.HallMotion
     public sealed class MenuScribbleSettings : ScriptableObject
     {
         public const string AlgorithmVersion = "xorshift32-neon-scribble-v11-balanced-soft-lift";
-        [Header("Web lab parity")]
+        [Header("主界面笔迹")]
+        [Tooltip("使用封面手绘青紫曲线。关闭后下次移入使用下方旧版 JSON 笔迹；导入预设不会改变这个开关。")]
+        public bool useCoverBrush;
+        [Header("旧版笔迹 / Web lab parity")]
         [Tooltip("绘制方式。两种模式共享区域、数量、速度、粗细和颜色，但各自只读取对应模式的专属参数。")]
         public MenuScribbleDrawMode drawMode = MenuScribbleDrawMode.Parallel;
         [FormerlySerializedAs("regionWidth")]

@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace Miscalculation.HallMotion
 {
     /// <summary>
-    /// 与网页 scribble.js 同构的程序化霓虹 uGUI 网格。
+    /// 主菜单程序化霓虹网格。封面曲线与网页兼容笔迹共用同一个 Graphic。
     ///
     /// 将它放在按钮文字后方，并把 Text Target 绑定到该按钮的 TMP_Text。组件只读取整段
     /// 文字的渲染边界来决定效果矩形，不读取字符、字形轮廓、字体名称或语言，因此中文、
@@ -19,7 +19,7 @@ namespace Miscalculation.HallMotion
     /// 鼠标命中只由父级 Button 的固定 Graphic 决定。
     /// </summary>
     [RequireComponent(typeof(CanvasRenderer))]
-    public sealed class ProceduralNeonScribbleGraphic : MaskableGraphic
+    public sealed partial class ProceduralNeonScribbleGraphic : MaskableGraphic
     {
         [Tooltip("路径、区域、笔触、颜色与墨点参数。所有菜单按钮建议共用同一份资产。")]
         [SerializeField] private MenuScribbleSettings settings;
@@ -57,6 +57,8 @@ namespace Miscalculation.HallMotion
         // 黑白交界的过渡对称分布在几何边界两侧，不改变 2 px 描边宽度。
         private const float PressFeatherPixels = 0.9f;
         private bool monochrome;
+        // 整次悬停使用同一模式；设置切换不会让已生成的路径进入另一套绘制逻辑。
+        private bool coverPath;
         private float pressedPixel;
         private float currentWidth;
         private float currentHeight;
@@ -64,6 +66,10 @@ namespace Miscalculation.HallMotion
         private float animationDurationSeconds;
         private uint currentSeed;
         private float collapseProgress = -1f;
+        private float coverCollapseMs;
+        private float DrawElapsedMs => validationElapsedMilliseconds >= 0f
+            ? validationElapsedMilliseconds
+            : instant ? animationDurationSeconds * 1000f + 1f : (Time.unscaledTime - animationStart) * 1000f;
         private Coroutine layoutRefreshRoutine;
         private Coroutine visibilityRoutine;
         private bool queuedRegeneratePath;
@@ -90,7 +96,7 @@ namespace Miscalculation.HallMotion
         /// <summary>当前自适应特效区域，供自动化回归与接入诊断读取。</summary>
         public Vector2 CurrentRegionSize => new Vector2(currentWidth, currentHeight);
 
-        /// <summary>当前缓存的主笔触数；标准配置受 Settings.lineCount 与 16 条硬上限约束。</summary>
+        /// <summary>当前缓存的主笔触数。封面版最多 9 笔，旧版受 Settings.lineCount 与 16 条硬上限约束。</summary>
         public int CurrentStrokeCount => strokes.Count;
 
         /// <summary>当前缓存的短寿命墨点数；标准配置受 30 颗硬上限约束。</summary>
@@ -141,7 +147,8 @@ namespace Miscalculation.HallMotion
                 }
                 for (int pointIndex = 0; pointIndex < stroke.points.Count; pointIndex++)
                 {
-                    if (!HallMotionRuntimeGuards.IsFinite(stroke.points[pointIndex]))
+                    if (!HallMotionRuntimeGuards.IsFinite(stroke.points[pointIndex]) ||
+                        (coverPath && !coverSamples[strokeIndex].Finite(pointIndex)))
                     {
                         return false;
                     }
@@ -245,7 +252,8 @@ namespace Miscalculation.HallMotion
             }
             else if (!monochrome && interactionSettings != null && interactionSettings.glowBreathAmount > 0f)
             {
-                SetVerticesDirty();
+                if (coverPath) BreatheCover();
+                else SetVerticesDirty();
             }
         }
 
@@ -295,10 +303,8 @@ namespace Miscalculation.HallMotion
         }
 
         /// <summary>
-        /// Mirrors the Web canvas transition exactly: the scribble enters from 86% horizontal
-        /// scale while fading from transparent, and leaves by reversing that same motion. The
-        /// effect RectTransform is never a raycast target, so this visual scale cannot alter the
-        /// Button hitbox.
+        /// 旧版淡入时从 86% 横向缩放展开，手绘版由笔尖自行展开，避免压扁回环。
+        /// 两种模式都保留可中断的淡入淡出，不改变按钮的命中区域。
         /// </summary>
         private void StartVisibilityTransition(bool show, float duration)
         {
@@ -345,7 +351,7 @@ namespace Miscalculation.HallMotion
             float value = Mathf.Clamp01(amount);
             canvasRenderer.SetAlpha(value);
             rectTransform.localScale = new Vector3(
-                authoredLocalScale.x * Mathf.Lerp(0.86f, 1f, value),
+                authoredLocalScale.x * (coverPath ? 1f : Mathf.Lerp(0.86f, 1f, value)),
                 authoredLocalScale.y,
                 authoredLocalScale.z);
         }
@@ -361,6 +367,7 @@ namespace Miscalculation.HallMotion
                 return;
             }
 
+            if (coverPath) TintCover(1f);
             monochrome = value;
             collapseProgress = -1f;
             visible = true;
@@ -375,6 +382,12 @@ namespace Miscalculation.HallMotion
         public void SetCollapseProgress(float value)
         {
             if (strokes.Count == 0) return;
+            if (coverPath)
+            {
+                // 快速点按只收回已经写出的部分，避免 80 ms 的收束中又冒出新笔。
+                if (collapseProgress < 0f) coverCollapseMs = DrawElapsedMs;
+                TintCover(1f);
+            }
             collapseProgress = Mathf.Clamp01(value);
             monochrome = true;
             visible = true;
@@ -459,7 +472,7 @@ namespace Miscalculation.HallMotion
             if (regenerateCurrentPath && strokes.Count > 0 &&
                 (Mathf.Abs(previousWidth - currentWidth) > 0.5f || Mathf.Abs(previousHeight - currentHeight) > 0.5f))
             {
-                Generate(currentSeed != 0u ? currentSeed : editorPreviewSeed);
+                Generate(coverPath || currentSeed != 0u ? currentSeed : editorPreviewSeed);
                 SetVerticesDirty();
             }
             if (visible)
@@ -577,9 +590,17 @@ namespace Miscalculation.HallMotion
             float hoverScale = interactionSettings != null ? interactionSettings.hoverTextScale : 1.12f;
             float contentWidth = textWidth * hoverScale;
             float contentHeight = textHeight * hoverScale;
-            float desiredWidth = contentWidth + settings.leftOverflow + settings.rightOverflow;
-            width = Mathf.Max(settings.minRegionWidth, desiredWidth);
-            height = Mathf.Max(settings.regionHeight, contentHeight + settings.verticalPadding * 2f);
+            if (settings.useCoverBrush)
+            {
+                // 为向画面外延伸的长弧留白，旧预设的左右延伸和垂直边距只影响旧模式。
+                width = Mathf.Max(1f, contentWidth) + CoverMargin;
+                height = Mathf.Max(156f, contentHeight);
+            }
+            else
+            {
+                width = Mathf.Max(settings.minRegionWidth, contentWidth + settings.leftOverflow + settings.rightOverflow);
+                height = Mathf.Max(settings.regionHeight, contentHeight + settings.verticalPadding * 2f);
+            }
             if (!HallMotionRuntimeGuards.IsFinite(width)
                 || !HallMotionRuntimeGuards.IsFinite(height)
                 || !HallMotionRuntimeGuards.IsFinite(centerWorld)
@@ -589,16 +610,13 @@ namespace Miscalculation.HallMotion
                 centerInParent = Vector3.zero;
                 return HideForInvalidLayout("Menu scribble calculated non-finite geometry; the effect was hidden.");
             }
-            float extraWidth = width - desiredWidth;
-            float leftExtent = settings.leftOverflow + extraWidth * 0.5f;
-            float rightExtent = settings.rightOverflow + extraWidth * 0.5f;
             centerInParent = parentRect.InverseTransformPoint(centerWorld);
             if (!HallMotionRuntimeGuards.IsFinite(centerInParent))
             {
                 return HideForInvalidLayout("Menu scribble coordinate conversion produced NaN/Infinity; check Canvas and parent scales.");
             }
             // 左右延伸不相等时只移动特效中心；文字和 Button 命中框保持原位置。
-            centerInParent.x += (rightExtent - leftExtent) * 0.5f;
+            if (!settings.useCoverBrush) centerInParent.x += (settings.rightOverflow - settings.leftOverflow) * 0.5f;
             return HallMotionRuntimeGuards.IsFinite(centerInParent)
                 || HideForInvalidLayout("Menu scribble offset produced NaN/Infinity; the effect was hidden.");
         }
@@ -634,10 +652,14 @@ namespace Miscalculation.HallMotion
                 return;
             }
 
-            float elapsedMs = validationElapsedMilliseconds >= 0f
-                ? validationElapsedMilliseconds
-                : instant ? animationDurationSeconds * 1000f + 1f : (Time.unscaledTime - animationStart) * 1000f;
+            float elapsedMs = coverPath && collapseProgress >= 0f ? coverCollapseMs : DrawElapsedMs;
             float collapse = collapseProgress >= 0f ? collapseProgress : 0f;
+            if (coverPath)
+            {
+                DrawCover(vertexHelper, elapsedMs, collapse);
+                LastPopulatedVertexCount = vertexHelper.currentVertCount;
+                return;
+            }
             AddVisibleStrips(vertexHelper, elapsedMs, true, collapse);
             if (collapseProgress < 0f && !monochrome)
             {
@@ -752,6 +774,8 @@ namespace Miscalculation.HallMotion
         {
             strokes.Clear();
             splatters.Clear();
+            if (coverPath) TintCover(1f);
+            coverPath = settings.useCoverBrush;
             if (!HallMotionRuntimeGuards.IsFinite(currentWidth)
                 || !HallMotionRuntimeGuards.IsFinite(currentHeight)
                 || currentWidth <= 0f
@@ -763,6 +787,11 @@ namespace Miscalculation.HallMotion
             float width = Mathf.Max(1f, currentWidth);
             float height = Mathf.Max(1f, currentHeight);
 
+            if (coverPath)
+            {
+                GenerateCover(seed, width - CoverMargin);
+                return;
+            }
             if (settings.drawMode == MenuScribbleDrawMode.SingleStroke)
             {
                 GenerateSingleStroke(ref random, width, height);
@@ -1247,7 +1276,7 @@ namespace Miscalculation.HallMotion
         }
 
         private void AddPressedArc(VertexHelper helper, Vector2 center, float start, float sweep,
-            float fromRadius, float toRadius, Color color)
+            float fromRadius, float toRadius, Color color, float edgeFeather = 0f)
         {
             if (!HallMotionRuntimeGuards.IsFinite(center) || !HallMotionRuntimeGuards.IsFinite(start)
                 || !HallMotionRuntimeGuards.IsFinite(sweep) || Mathf.Abs(sweep) < 0.0001f
@@ -1256,7 +1285,7 @@ namespace Miscalculation.HallMotion
             // 每层固定 27 个顶点。半径衔接两段原有笔宽，芯和边使用相同的角采样。
             const int steps = 12;
             UIVertex vertex = UIVertex.simpleVert;
-            float feather = pressedPixel * PressFeatherPixels;
+            float feather = edgeFeather > 0f ? edgeFeather : pressedPixel * PressFeatherPixels;
             int origin = helper.currentVertCount;
             Color centerColor = PressedCoverage(color, (fromRadius + toRadius) * 0.5f, feather);
             AddCoverageVertex(helper, ref vertex, center, Vector2.zero, 0f, centerColor, 0f, 0.5f);

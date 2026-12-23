@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3e4b13cee4e8e434db08b8bce0b7a1cc, type: 3}
   m_Name: MenuScribbleSettings
   m_EditorClassIdentifier: 
+  useCoverBrush: 1
   drawMode: 1
   minRegionWidth: 120
   leftOverflow: 90
