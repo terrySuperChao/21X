@@ -153,15 +153,17 @@ public class LobbyView : MonoBehaviour, IBaseView
         {
             GameObject slot = secondSkillList.transform.GetChild(i).gameObject;
             var skill = i < playerRole.secondSkills.Count ? playerRole.secondSkills[i] : null;
-            slot.GetComponent<HoverSecondSkill>().setSecondSkill(skill);
+            var hover = slot.GetComponent<HoverSecondSkill>();
+            hover.setSecondSkill(skill);
             slot.SetActive(skill != null);
             if (skill == null) continue;
 
             var text = slot.GetComponentInChildren<Text>();
-            var image = slot.GetComponent<RawImage>();
+            var image = hover.icon;
             bool unlocked = roleStatistics.level >= skill.unLockLevel;
             image.texture = unlocked ? (i < textures.Length ? textures[i] : null) : secondSkillLockTexture;
             image.enabled = image.texture != null;
+            if (image.enabled) image.SetNativeSize();
             text.text = unlocked ? skill.name : "Lv." + skill.unLockLevel + "解锁";
             text.fontSize = unlocked ? 25 : 20;
             text.color = unlocked ? Color.black : new Color(0, 0, 0, .7f);
