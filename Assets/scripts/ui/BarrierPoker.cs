@@ -51,6 +51,7 @@ public class BarrierPoker : MonoBehaviour
         this.addLobbySceneItem(this.suit, controller);
         this.addLobbySceneItem(this.selected, controller);
         this.addLobbySceneItem(this.face, controller);
+        this.addLobbySceneItem(this.back, controller);
     }
 
     private void addLobbySceneItem(GameObject gameObject, LobbyController controller) {
