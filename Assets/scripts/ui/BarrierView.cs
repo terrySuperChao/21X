@@ -5,6 +5,7 @@ using Miscalculation.CharacterLobby;
 using Miscalculation.Motion.Card;
 using Miscalculation.Motion.DebugConsole;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 public class BarrierView : MonoBehaviour, IBaseView
@@ -25,6 +26,7 @@ public class BarrierView : MonoBehaviour, IBaseView
     public void init()
     {
         GameMessage.Instance.clearCacheMessage();
+        if (controller) controller.Initialize();
     }
 
     public void beforeShow()
@@ -340,6 +342,7 @@ public class BarrierView : MonoBehaviour, IBaseView
         drag.initPos(initPos);
         //演示牌没有对局的匹配流程：按下选中，松手必弹回原位并取消选中。
         drag.setDownCallBack((GameObject gameObject) => {
+            if (InputLocked) return false;
             CardView[] cards = this.levelDealPublic.cards;
             for (int i = 0; i < cards.Length; i++)
             {
@@ -356,6 +359,7 @@ public class BarrierView : MonoBehaviour, IBaseView
         });
 
         drag.setUpCallBack((GameObject gameObject) => {
+            if (InputLocked) return false;
             CardView[] cards = this.levelDealPublic.cards;
             for (int i = 0; i < cards.Length; i++)
             {
@@ -442,31 +446,89 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.refreshPlayerPokerBtn.GetComponent<Button>().interactable = number > 0;
     }
 
-    // Start is called before the first frame update
-    void Start()
+    // 请求先结算并存档，退出消息由 Main 定时派发。排队期间也要挡住连点和键盘提交。
+    private bool waitingForExit;
+    private string exitTarget;
+    internal bool InputLocked => !isActiveAndEnabled || waitingForExit || exitTarget != null
+        || (controller && controller.Transitioning);
+
+    private void OnEnable()
     {
-        EventDispatcher.Instance.on(GameConst.BARRIERVIEW_EXIT, this.exitPageHandle);
+        EventDispatcher.Instance.on(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
     }
 
-    private void OnDestroy(){
-        EventDispatcher.Instance.on(GameConst.BARRIERVIEW_EXIT, this.exitPageHandle);
+    private void OnDisable()
+    {
+        EventDispatcher.Instance.off(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
+        if (controller) controller.ExitCompleted -= completeExit;
+        waitingForExit = false;
+        exitTarget = null;
     }
 
-    // Update is called once per frame
-    void Update()
+    private void lockExitInput()
     {
-       
+        waitingForExit = true;
+        if (controller && controller.transitionCover) controller.transitionCover.raycastTarget = true;
+        var events = EventSystem.current;
+        if (events && !events.alreadySelecting) events.SetSelectedGameObject(null);
     }
 
     public void exitPageHandle(params System.Object[] obj)
     {
-        string pageName = Enum.GetName(typeof(PageIndex), GameDataMgr.Instance.getPageIndex());
-        UIMgr.Instance.showView(pageName);
+        playExitTo(Enum.GetName(typeof(PageIndex), GameDataMgr.Instance.getPageIndex()));
     }
-        
+
+    internal void playExitTo(string pageName)
+    {
+        if (!isActiveAndEnabled || exitTarget != null) return;
+        if (string.IsNullOrEmpty(pageName) || pageName == nameof(BarrierView))
+        {
+            releaseExitInput();
+            return;
+        }
+        if (!waitingForExit) lockExitInput();
+        exitTarget = pageName;
+        if (!controller || !controller.isActiveAndEnabled || controller.Current == null || !controller.transitionCover)
+        {
+            completeExit();
+            return;
+        }
+        controller.ExitCompleted += completeExit;
+        controller.PlayExit();
+    }
+
+    private void completeExit()
+    {
+        if (controller) controller.ExitCompleted -= completeExit;
+        if (!isActiveAndEnabled || exitTarget == null) return;
+        // UIMgr 同步将新页面挂到同级。配置缺失时会直接返回，Prefab 缺失时 Instantiate 会抛错。
+        var layer = transform.parent;
+        string target = exitTarget;
+        try
+        {
+            UIMgr.Instance.showView(target);
+            if (layer && layer.Find(target)) return;
+            Debug.LogWarning("[Barrier] 目标页面未打开：" + target, this);
+        }
+        catch (ArgumentException ex) when (layer && !layer.Find(target))
+        {
+            Debug.LogWarning("[Barrier] 无法实例化目标页面 " + target + "：" + ex.Message, this);
+        }
+        releaseExitInput();
+    }
+
+    private void releaseExitInput()
+    {
+        waitingForExit = false;
+        exitTarget = null;
+        if (!controller || !controller.transitionCover) return;
+        controller.transitionCover.raycastTarget = false;
+        if (controller.BlackAlpha > 0f) controller.PlayEntrance();
+    }
 
     public void onDealPokerClick()
     {
+        if (InputLocked) return;
         GameReqMgr.Instance.requestDealPoker();
         GameMessage.Instance.setHandleMessageComplete();
     }
@@ -582,11 +644,13 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     public void onRefreshNpcPokerClick()
     {
+        if (InputLocked) return;
         this.refreshPokerType(BarrierDealType.npc, this.levelDealPublic);
     }
 
     public void onRefreshPlayerPokerClick()
     {
+        if (InputLocked) return;
         this.refreshPokerType(BarrierDealType.player, this.levelDealHand);
     }
 
@@ -597,7 +661,11 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     public void onSureClick(int index)
     {
+        if (InputLocked) return;
+        int queued = GameMessage.Instance.getMsgCount();
         GameReqMgr.Instance.requestSurePoker();
+        // 未完成配对时原请求直接返回，没有退出消息，不可锁住关卡。
+        if (GameMessage.Instance.getMsgCount() > queued) lockExitInput();
         GameMessage.Instance.setHandleMessageComplete();
     }
 
@@ -607,22 +675,28 @@ public class BarrierView : MonoBehaviour, IBaseView
     }
 
     public void onPlayerImprintClick() {
+        if (InputLocked) return;
         GameReqMgr.Instance.requestImprint(1);
+        lockExitInput();
         GameMessage.Instance.setHandleMessageComplete();
     }
 
     public void onNpcImprintClick() {
+        if (InputLocked) return;
         GameReqMgr.Instance.requestImprint(0);
+        lockExitInput();
         GameMessage.Instance.setHandleMessageComplete();
     }
 
     public void onPopClick()
     {
+        if (InputLocked) return;
         UIMgr.Instance.showView("PopView");
     }
 
     public void onSwitchLight()
     {
+        if (InputLocked) return;
         bool lampOn = this.controller.Current.lampOn;
         this.controller.SetLamp(!lampOn);
     }

@@ -1268,6 +1268,7 @@ GameObject:
   - component: {fileID: 2741482354889731410}
   - component: {fileID: 8199559691760204203}
   - component: {fileID: 5663032863665801311}
+  - component: {fileID: 172034557540044522}
   m_Layer: 0
   m_Name: Design 1920x1080
   m_TagString: Untagged
@@ -1348,6 +1349,8 @@ MonoBehaviour:
   designRoot: {fileID: 2644356221911878535}
   sceneForegroundShadowRoot: {fileID: 1833804919553335139}
   transitionCover: {fileID: 0}
+  commonJson: {fileID: 4900000, guid: 40e41ca850d74a4193ee24b5053c994b, type: 3}
+  screenFade: {fileID: 172034557540044522}
   showBackground: 1
   playEntranceOnEnable: 1
   debugConsoleRoot: {fileID: 0}
@@ -1386,6 +1389,19 @@ MonoBehaviour:
     y: 0
     width: 1
     height: 1
+--- !u!114 &172034557540044522
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1175315684964541078}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fa8379fb6adc0d4aaedb35b263aee08, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  blackOverlay: {fileID: 0}
 --- !u!1 &1480866293907289832
 GameObject:
   m_ObjectHideFlags: 0
