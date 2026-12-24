@@ -167,16 +167,16 @@ public class LobbyView : MonoBehaviour, IBaseView
             text.color = unlocked ? Color.black : new Color(0, 0, 0, .7f);
         }
 
-        int expConfig = 0;
-        if (playerRole.exp.Count > roleStatistics.level) {
-            expConfig = playerRole.exp[roleStatistics.level];
-        } else {
-            expConfig = playerRole.exp[playerRole.exp.Count - 1];
-        }
+        // 沿用当前等级对应的配置，超过表长时仍取最后一档。只计算显示比例。
+        var thresholds = playerRole.exp;
+        int level = roleStatistics.level;
+        int requiredExp = thresholds != null && thresholds.Count > 0 && level >= 0
+            ? thresholds[Mathf.Min(level, thresholds.Count - 1)] : 0;
 
         this.playerRoleDesc.GetComponent<Text>().text = playerRole.desc;
         this.expLevel.GetComponent<Text>().text = "Lv." + roleStatistics.level;
-        this.expSlider.GetComponent<Slider>().value = roleStatistics.exp / expConfig;
+        this.expSlider.GetComponent<Slider>().value = requiredExp > 0
+            ? Mathf.Clamp01((float)roleStatistics.exp / requiredExp) : 0f;
     }
 
     private void updateDiff(int playerRoleId) {
