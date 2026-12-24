@@ -43,8 +43,8 @@
         "strokeWidth": 3.8,
         "edgeFeather": 1.15,
         "taperLength": 18.0,
-        "paddingX": 4.0,
-        "paddingY": 6.0,
+        "paddingX": 9.0,
+        "paddingY": 9.0,
         "color": "#440006"
     },
     "chapterSelection": {

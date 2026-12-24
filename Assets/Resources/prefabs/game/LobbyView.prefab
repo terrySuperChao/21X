@@ -830,7 +830,7 @@ MonoBehaviour:
   playOnTargetClick: 0
   showArrow: 1
   duration: 0.42000002
-  padding: {x: 4, y: 6}
+  padding: {x: 9, y: 9}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
@@ -2227,7 +2227,7 @@ MonoBehaviour:
   playOnTargetClick: 0
   showArrow: 1
   duration: 0.42000002
-  padding: {x: 4, y: 6}
+  padding: {x: 9, y: 9}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
@@ -4315,7 +4315,7 @@ MonoBehaviour:
   playOnTargetClick: 0
   showArrow: 1
   duration: 0.42000002
-  padding: {x: 4, y: 6}
+  padding: {x: 9, y: 9}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
@@ -4392,7 +4392,7 @@ MonoBehaviour:
   playOnTargetClick: 0
   showArrow: 1
   duration: 0.42000002
-  padding: {x: 4, y: 6}
+  padding: {x: 9, y: 9}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
