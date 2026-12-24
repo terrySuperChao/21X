@@ -15,6 +15,8 @@ namespace Miscalculation.CharacterLobby
         public Graphic target;
         [Tooltip("提供共享灯光状态与材质模板。组件不会读取或修改业务数据。")]
         public LobbyController controller;
+        [Tooltip("开灯时保持原色，关灯和过渡仍使用场景光场。用于需要保持对比度的文字。")]
+        public bool keepLitColor;
 
         Material runtimeMaterial;
 
@@ -52,8 +54,8 @@ namespace Miscalculation.CharacterLobby
             if(!runtimeMaterial)return;
             runtimeMaterial.SetVector("_DesignRect",designRect);
             runtimeMaterial.SetFloat("_Lamp",Mathf.Clamp01(lamp));
-            runtimeMaterial.SetFloat("_LampStrength",p.sceneLampStrength);
-            runtimeMaterial.SetFloat("_FarBrightness",p.sceneFarBrightness);
+            runtimeMaterial.SetFloat("_LampStrength",keepLitColor ? 0f : p.sceneLampStrength);
+            runtimeMaterial.SetFloat("_FarBrightness",keepLitColor ? 1f : p.sceneFarBrightness);
             runtimeMaterial.SetFloat("_OffBrightness",p.sceneOffBrightness);
             runtimeMaterial.SetFloat("_MoonStrength",p.sceneMoonStrength);
         }

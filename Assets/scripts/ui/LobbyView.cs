@@ -266,7 +266,13 @@ public class LobbyView : MonoBehaviour, IBaseView
     public void onHardClick(int index) {
         if (_leaving) return;
         for (int i = 0; i < difficultyLabels.Length; i++)
-            difficultyLabels[i].color = i == index ? Color.white : Color.black;
+        {
+            var label = difficultyLabels[i];
+            bool selected = i == index;
+            label.color = selected ? Color.white : Color.black;
+            if (label.TryGetComponent<LobbyDifficultyShadow>(out var shadow))
+                shadow.enabled = selected;
+        }
         this.selectOne(this.difficultySelections, index);
         this.selectHover(index);
     }

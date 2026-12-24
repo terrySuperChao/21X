@@ -31,10 +31,11 @@ Shader "Miscalculation/CharacterLobby/SceneItem" {
             struct appdata {float4 vertex:POSITION;float4 color:COLOR;float2 uv:TEXCOORD0;};
             struct v2f {float4 vertex:SV_POSITION;float4 color:COLOR;float2 uv:TEXCOORD0;float2 local:TEXCOORD1;float4 screen:TEXCOORD2;};
             sampler2D _MainTex,_LightField;float4 _MainTex_ST,_Color,_ClipRect,_DesignRect;
+            fixed4 _TextureSampleAdd; // uGUI Alpha8 字体使用，普通彩色纹理为零。
             float _Lamp,_LampStrength,_FarBrightness,_OffBrightness,_MoonStrength;
             v2f vert(appdata v){v2f o;o.vertex=UnityObjectToClipPos(v.vertex);o.screen=ComputeScreenPos(o.vertex);o.uv=TRANSFORM_TEX(v.uv,_MainTex);o.local=v.vertex.xy;o.color=v.color*_Color;return o;}
             fixed4 frag(v2f i):SV_Target {
-                fixed4 source=tex2D(_MainTex,i.uv)*i.color;
+                fixed4 source=(tex2D(_MainTex,i.uv)+_TextureSampleAdd)*i.color;
                 float2 screenUv=i.screen.xy/max(.0001,i.screen.w);
                 float2 designUv=(screenUv-_DesignRect.xy)/max(float2(.0001,.0001),_DesignRect.zw);
                 float2 packed=tex2D(_LightField,saturate(designUv)).rg;
