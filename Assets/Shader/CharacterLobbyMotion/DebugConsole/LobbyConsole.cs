@@ -71,7 +71,7 @@ namespace Miscalculation.CharacterLobby.Debugging
             var title=Rect("Drag Header",panel,0,0,484,54);Box(title,new Color(.11f,.13f,.17f));var drag=title.gameObject.AddComponent<LobbyConsoleDrag>();drag.target=panel;
             header=Text(title,"角色大厅动效 · v"+LobbySettings.Version,18,10,386,36,21);
             Button(title,"收起",410,10,62,34,()=>SetVisible(false));
-            Text(panel,"Unity 原生验证 / 1920×1080 / V4 RGBA · 24 帧",18,62,450,26,16).color=Accent;
+            Text(panel,$"Unity / 1920×1080 / {controller.art.FrameCount} 帧 · {controller.art.smokeFramesPerSecond:G} FPS",18,62,450,26,16).color=Accent;
             lamp=Button(panel,"台灯：开",18,96,140,38,()=>controller.SetLamp(!controller.Current.lampOn));
             pause=Button(panel,"暂停动效",172,96,140,38,()=>{controller.Paused=!controller.Paused;RefreshValues();});
             Button(panel,"烟雾下一帧",326,96,140,38,()=>{controller.StepSmokeFrame();RefreshValues();});

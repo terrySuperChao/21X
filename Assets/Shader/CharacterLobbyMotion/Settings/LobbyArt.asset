@@ -18,39 +18,93 @@ MonoBehaviour:
   lightField: {fileID: 2800000, guid: b143d13cdbdb42d3a6255d4cb453e9ea, type: 3}
   rainOcclusionMask: {fileID: 2800000, guid: 9aa59146d53eb0546a4642846324de1c, type: 3}
   smokeAtlases:
-  - {fileID: 2800000, guid: 6241cd86ded2ed243bff6a79e4c438a9, type: 3}
-  - {fileID: 2800000, guid: 00d1a9ca1fe881f4d878dfdc5259ce86, type: 3}
-  - {fileID: 2800000, guid: 86ce0b74bdfdeac499941f9094d6f2b7, type: 3}
-  - {fileID: 2800000, guid: eda1f769e8eaedd409c8f1ae54a52d60, type: 3}
+  - {fileID: 2800000, guid: 2b334beb45a86de419bf22e85dfd6f9c, type: 3}
+  - {fileID: 2800000, guid: fae455c267b8f344697767d9f1549d82, type: 3}
+  - {fileID: 2800000, guid: 65972285e9627464496c0116c9b2bf3e, type: 3}
+  - {fileID: 2800000, guid: e9371e65e06ab794285905c0a0bbb151, type: 3}
+  smokeColumns: 6
+  smokeRows: 3
+  smokeFrameWidth: 256
+  smokeFrameHeight: 512
+  smokeFramesPerSecond: 12
+  smokeDisplaySize: {x: 256, y: 512}
   anchors:
-  - {x: 313.676, y: 474}
-  - {x: 254.70134, y: 473}
-  - {x: 188.93938, y: 473}
-  - {x: 316.08066, y: 463}
-  - {x: 258.03036, y: 463}
-  - {x: 191.84602, y: 462}
-  - {x: 313.66772, y: 462}
-  - {x: 253.36469, y: 463}
-  - {x: 183.6811, y: 460}
-  - {x: 318.6493, y: 459}
-  - {x: 256.10547, y: 454}
-  - {x: 188.13943, y: 458}
-  - {x: 314.37796, y: 483}
-  - {x: 253.44206, y: 482}
-  - {x: 205.43161, y: 504}
-  - {x: 313.2576, y: 474}
-  - {x: 246.18929, y: 485}
-  - {x: 191.60065, y: 485}
-  - {x: 315.6305, y: 483}
-  - {x: 239.23788, y: 477}
-  - {x: 206.6552, y: 480}
-  - {x: 319.91315, y: 463}
-  - {x: 237.228, y: 465}
-  - {x: 198.32964, y: 464}
-  assetVersion: lobby-window-shadow-v1-lightfield-v1-rain-occlusion-v1-smoke-v4
-  contentHash: 7c35c67278f8ed91fe8d0ef8fa0e3c72019cc737a670299cbf0afa22c605c0bc
-  sourceHash: e70bbc48ca7222a5f9d4d39d6194bf97bdfdd063292e80c6091f7848e7cacd3c
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  - {x: 180, y: 486}
+  assetVersion: lobby-window-shadow-v2-lightfield-v1-rain-occlusion-v1-smoke-r3-72-style
+  contentHash: 4e9b9dc9f2951f17e4bd47621921b960b0590b4ec2ccee8fb84411f0709b4947
+  sourceHash: 0a4c18619139c4eb92e4baac897a35f99b8cd938711a6d5bfebe193c264351db
   backgroundMaterial: {fileID: 2100000, guid: 46ca002415e04c04e9fd76d7d6b96dea, type: 2}
-  screenMaterial: {fileID: 2100000, guid: 96fee22668a571940ae9e4b05e79c2df, type: 2}
+  screenMaterial: {fileID: 2100000, guid: 6150093f66caf0c4bb0f0b90ffe19ae9, type: 2}
   particleMaterial: {fileID: 2100000, guid: 128f9682611da524c8fd9d6cf7efb48a, type: 2}
   sceneItemMaterial: {fileID: 2100000, guid: 89177caf1f9242c79e896a697e1a3d5c, type: 2}

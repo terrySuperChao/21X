@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.InteropServices;
-using System.Text;
 namespace Miscalculation.CharacterLobby.Debugging
 {
     /// <summary>可替换文件选择器。Editor 由独立 Editor 程序集注入；Windows Player 使用系统文件对话框。</summary>
@@ -11,20 +10,35 @@ namespace Miscalculation.CharacterLobby.Debugging
         {
             if(Override!=null)return Override(save,directory,filename);
             #if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-            var ofn=new OpenFileName {size=Marshal.SizeOf(typeof(OpenFileName)),owner=GetActiveWindow(),filter="JSON 参数\0*.json\0\0",file=new StringBuilder(filename,4096),maxFile=4096,initialDir=directory,title=save?"导出大厅参数":"导入大厅参数",defaultExt="json",flags=0x00080000|0x00000008|(save?0x00000002:0x00001000)};
-            bool result=save?GetSaveFileName(ofn):GetOpenFileName(ofn);
-            if(result)return ofn.file.ToString();int error=CommDlgExtendedError();if(error!=0)throw new InvalidOperationException("文件对话框错误："+error);return null;
+            const int capacity=4096;
+            filename=filename??"";
+            if(filename.Length>=capacity)throw new ArgumentException("文件名过长。");
+            // OPENFILENAMEW owns a writable UTF-16 output buffer supplied by the caller.
+            IntPtr buffer=Marshal.AllocHGlobal(capacity*2);
+            try {
+                for(int i=0;i<=filename.Length;i++)Marshal.WriteInt16(buffer,i*2,i<filename.Length?(short)filename[i]:(short)0);
+                var ofn=new OpenFileName {
+                    size=Marshal.SizeOf<OpenFileName>(),owner=GetActiveWindow(),filter="JSON 参数\0*.json\0\0",filterIndex=1,
+                    file=buffer,maxFile=capacity,initialDir=directory,title=save?"导出大厅参数":"导入大厅参数",
+                    defaultExt="json",flags=0x00080000|0x00800000|0x00000008|0x00000800|(save?0x00000002:0x00001000)
+                };
+                bool result=save?GetSaveFileName(ref ofn):GetOpenFileName(ref ofn);
+                if(result)return Marshal.PtrToStringUni(buffer);
+                int error=CommDlgExtendedError();
+                if(error!=0)throw new InvalidOperationException("文件对话框错误：0x"+error.ToString("X"));
+                return null;
+            }finally{Marshal.FreeHGlobal(buffer);}
             #else
             throw new PlatformNotSupportedException("请为此平台注入 LobbyFileDialog.Override，或调用代码的 ReadFile/WriteFile 接口。");
             #endif
         }
         [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
-        sealed class OpenFileName
+        struct OpenFileName
         {
-            public int size;public IntPtr owner,instance;public string filter;public IntPtr customFilter;public int maxCustomFilter,filterIndex;public StringBuilder file;public int maxFile;public IntPtr fileTitle;public int maxFileTitle;public string initialDir,title;public int flags;public short fileOffset,fileExtension;public string defaultExt;public IntPtr custData,hook,templateName,pvReserved;public int dwReserved,flagsEx;
+            public int size;public IntPtr owner,instance;public string filter;public IntPtr customFilter;public int maxCustomFilter,filterIndex;public IntPtr file;public int maxFile;public IntPtr fileTitle;public int maxFileTitle;public string initialDir,title;public int flags;public short fileOffset,fileExtension;public string defaultExt;public IntPtr custData,hook,templateName,pvReserved;public int dwReserved,flagsEx;
         }
-        [DllImport("comdlg32.dll",CharSet=CharSet.Unicode,SetLastError=true)] [return:MarshalAs(UnmanagedType.Bool)] static extern bool GetOpenFileName([In,Out]OpenFileName data);
-        [DllImport("comdlg32.dll",CharSet=CharSet.Unicode,SetLastError=true)] [return:MarshalAs(UnmanagedType.Bool)] static extern bool GetSaveFileName([In,Out]OpenFileName data);
+        [DllImport("comdlg32.dll",EntryPoint="GetOpenFileNameW",CharSet=CharSet.Unicode,ExactSpelling=true)] [return:MarshalAs(UnmanagedType.Bool)] static extern bool GetOpenFileName(ref OpenFileName data);
+        [DllImport("comdlg32.dll",EntryPoint="GetSaveFileNameW",CharSet=CharSet.Unicode,ExactSpelling=true)] [return:MarshalAs(UnmanagedType.Bool)] static extern bool GetSaveFileName(ref OpenFileName data);
         [DllImport("comdlg32.dll")]static extern int CommDlgExtendedError();
         [DllImport("user32.dll")]static extern IntPtr GetActiveWindow();
     }

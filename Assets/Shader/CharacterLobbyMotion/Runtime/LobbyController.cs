@@ -23,9 +23,9 @@ namespace Miscalculation.CharacterLobby
         public bool Transitioning=>fadeActive;
         public float BlackAlpha=>transitionCover?transitionCover.color.a:0;
         public event Action ParametersChanged,EntranceCompleted,ExitCompleted;
-        RawImage background,windowShadow,smokeA,smokeB;
+        RawImage background,windowShadow,smoke;
         LobbyParticleGraphic particles;Material bgMaterial,fxMaterial;
-        int lastSmokeFrameA=-1,lastSmokeFrameB=-1;
+        int lastSmokeFrame=-1;
         float lampStart,lampTarget,lampElapsed,fadeStart,fadeTarget,fadeElapsed,fadeDuration;
         bool ready,fadeActive,fadeEnter;
         readonly List<LobbySceneItem> sceneItems=new List<LobbySceneItem>(12);
@@ -51,8 +51,8 @@ namespace Miscalculation.CharacterLobby
             if(showBackground){background=NewRect<RawImage>("Lobby Background",designRoot);background.texture=art.lampOff;background.material=bgMaterial;background.transform.SetAsFirstSibling();}
             windowShadow=NewRect<RawImage>("Lobby Window Frame Shadow",sceneForegroundShadowRoot?sceneForegroundShadowRoot:designRoot);windowShadow.texture=art.lampOffWindowShadow;
             particles=NewRect<LobbyParticleGraphic>("Lobby Environment",designRoot);particles.material=fxMaterial;particles.owner=this;
-            smokeA=NewRect<RawImage>("Smoke Frame A",designRoot);smokeB=NewRect<RawImage>("Smoke Frame B",designRoot);
-            smokeA.material=smokeB.material=art.screenMaterial;
+            smoke=NewRect<RawImage>("Smoke Frame A",designRoot);
+            smoke.material=art.screenMaterial;
             if(!transitionCover){transitionCover=NewRect<Image>("Scene Black Transition",designRoot);transitionCover.color=new Color(0,0,0,0);}
             transitionCover.transform.SetAsLastSibling();transitionCover.raycastTarget=false;
             ready=true;RefreshDesignScreenRect(true);UpdateMaterial();RenderSmoke();
@@ -69,7 +69,7 @@ namespace Miscalculation.CharacterLobby
             bool smokeWidth=copy.smokeStrandWidth!=Current.smokeStrandWidth;
             bool lamp=copy.lampOn!=Current.lampOn;Current=copy;
             if(seed){Simulation=new LobbySimulation(copy);smokeClock=0;}else if(rain)Simulation.Reflow(copy);
-            if(smokeWidth)lastSmokeFrameA=lastSmokeFrameB=-1;
+            if(smokeWidth)lastSmokeFrame=-1;
             if(lamp)BeginLamp(copy.lampOn);
             UpdateMaterial();ApplySceneLighting();ParametersChanged?.Invoke();RenderSmoke();particles.RequestRefresh();
         }
@@ -94,7 +94,7 @@ namespace Miscalculation.CharacterLobby
             if(!ready)return;float dt=Mathf.Min(.05f,Time.unscaledDeltaTime);
             // 本地暂停不改变 Time.timeScale，控制台仍可切灯和调参。
             int count=SmokeFrameCount;
-            if(!Paused&&count>0){Simulation.Step(dt,Current);smokeClock=(smokeClock+dt*4.8*Current.smokeRise*(Current.reducedMotion?.35:1))%count;}
+            if(!Paused&&count>0){Simulation.Step(dt,Current);smokeClock=(smokeClock+dt*art.smokeFramesPerSecond*Current.smokeRise*(Current.reducedMotion?.35:1))%count;}
             bool lightDirty=false;
             if(LampLevel!=lampTarget){lampElapsed+=dt;float t=Mathf.Clamp01(lampElapsed/Mathf.Max(.001f,Current.lampTransition*.001f));LampLevel=t>=1?lampTarget:Mathf.Lerp(lampStart,lampTarget,LobbyMath.Ease(t));lightDirty=true;}
             if(fadeActive){fadeElapsed+=dt;float t=Mathf.Clamp01(fadeElapsed/fadeDuration);SetBlack(t>=1?fadeTarget:Mathf.Lerp(fadeStart,fadeTarget,LobbyMath.Ease(t,fadeEnter)));
@@ -123,19 +123,21 @@ namespace Miscalculation.CharacterLobby
         }
         void RenderSmoke()
         {
-            if(!ready||SmokeFrameCount<=0)return;int f=(int)smokeClock;float blend=(float)(smokeClock-f);
-            float opacity=Mathf.Clamp01(Mathf.Lerp(.62f,1.08f,Mathf.Clamp01((Current.smokeDensity-.25f)/1.35f))*Current.smokeVisibility);
+            if(!ready||SmokeFrameCount<=0)return;
+            float density=Current.smokeDensity/LobbyParameters.DefaultSmokeDensity;
+            float opacity=Mathf.Clamp01(density*Current.smokeVisibility);
             bool visible=Current.smokeEnabled;
-            if(smokeA.enabled!=visible)smokeA.enabled=visible;if(smokeB.enabled!=visible)smokeB.enabled=visible;
-            if(!visible)return;
-            RenderFrame(smokeA,f,opacity*(1-blend),ref lastSmokeFrameA);RenderFrame(smokeB,(f+1)%SmokeFrameCount,opacity*blend,ref lastSmokeFrameB);
+            if(smoke.enabled!=visible)smoke.enabled=visible;
+            if(visible)RenderFrame(smoke,(int)smokeClock,opacity,ref lastSmokeFrame);
         }
         void RenderFrame(RawImage view,int frame,float alpha,ref int lastFrame)
         {
             if(lastFrame!=frame){
-                view.texture=art.smokeAtlases[frame/6];Vector2 anchor=art.anchors[frame];
-                float w=282*Current.smokeStrandWidth,h=456;RectTransform r=view.rectTransform;r.anchorMin=r.anchorMax=new Vector2(0,1);r.pivot=new Vector2(0,1);r.sizeDelta=new Vector2(w,h);r.anchoredPosition=new Vector2(1564-anchor.x/512*w,-399+anchor.y/512*h);
-                int local=frame%6,col=local%3,row=local/3;view.uvRect=new Rect((col*512+.5f)/1536,(512*(1-row)+.5f)/1024,511f/1536,511f/1024);lastFrame=frame;
+                int perPage=art.smokeColumns*art.smokeRows;
+                view.texture=art.smokeAtlases[frame/perPage];Vector2 anchor=art.anchors[frame];
+                float w=art.smokeDisplaySize.x*Current.smokeStrandWidth,h=art.smokeDisplaySize.y;RectTransform r=view.rectTransform;r.anchorMin=r.anchorMax=new Vector2(0,1);r.pivot=new Vector2(0,1);r.sizeDelta=new Vector2(w,h);r.anchoredPosition=new Vector2(1564-anchor.x/art.smokeFrameWidth*w,-399+anchor.y/art.smokeFrameHeight*h);
+                int local=frame%perPage,col=local%art.smokeColumns,row=local/art.smokeColumns;float tw=view.texture.width,th=view.texture.height;
+                view.uvRect=new Rect((col*art.smokeFrameWidth+.5f)/tw,(art.smokeFrameHeight*(art.smokeRows-1-row)+.5f)/th,(art.smokeFrameWidth-1f)/tw,(art.smokeFrameHeight-1f)/th);lastFrame=frame;
             }
             view.canvasRenderer.SetAlpha(alpha);
         }

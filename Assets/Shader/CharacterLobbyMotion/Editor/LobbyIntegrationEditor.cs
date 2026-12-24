@@ -26,10 +26,9 @@ namespace Miscalculation.CharacterLobby.EditorTools
         }
         public static string Validate(LobbyController c)
         {
-            if(!c.art||!c.art.IsValid)return "缺少 Art、材质、背景或 24 帧烟雾元数据。";
+            if(!c.art||!c.art.IsValid)return "缺少 Art、材质、背景，或烟雾图集／锚点元数据无效。";
             if(!c.designRoot||!c.designRoot.GetComponentInParent<Canvas>())return "需要在现有 Canvas 下指定 1920×1080 设计根。";
-            if(c.art.anchors.Length!=24)return "烟雾锚点数量错误。";
-            foreach(var a in c.art.anchors)if(!LobbyMath.Finite(a.x)||!LobbyMath.Finite(a.y)||a.x<0||a.x>=512||a.y<0||a.y>=512)return "非法烟雾锚点。";
+            if(!c.art.IsValid)return "烟雾图集尺寸、帧数或锚点错误。";
             if(QualitySettings.activeColorSpace!=ColorSpace.Gamma)return "当前不是 Gamma。不要自动修改目标工程；如需同观感请先协商渲染条件。";
             try{(c.defaults?c.defaults.parameters:new LobbyParameters()).Validate();}catch(Exception e){return e.Message;}
             return "OK：不替换 Canvas/EventSystem/业务按钮。请确认根节点与背景使用同一适配策略。";

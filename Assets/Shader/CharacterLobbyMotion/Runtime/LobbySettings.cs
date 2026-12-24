@@ -7,7 +7,8 @@ namespace Miscalculation.CharacterLobby
     [Serializable]
     public sealed class LobbyParameters
     {
-        public float smokeDensity = .92f, smokeRise = 1, smokeVisibility = 1, smokeStrandWidth = 1;
+        public const float DefaultSmokeDensity = .92f;
+        public float smokeDensity = DefaultSmokeDensity, smokeRise = 1, smokeVisibility = 1, smokeStrandWidth = 1;
         public bool smokeEnabled = true;
         public float emberIntensity = 1, emberSize = 1, sparkIntensity = 1;
         public float rainDensity = .72f, rainSpeed = .48f;
@@ -37,8 +38,8 @@ namespace Miscalculation.CharacterLobby
     [CreateAssetMenu(menuName = "Miscalculation/Character Lobby/Settings")]
     public sealed class LobbySettings : ScriptableObject
     {
-        public const string Version = "1.0.8";
-        public const string Algorithm = "lobby-unity-v1-rain-visual-occlusion-lightfield-xorshift32-flipbook24";
+        public const string Version = "1.0.12";
+        public const string Algorithm = "lobby-unity-v1-rain-visual-occlusion-lightfield-xorshift32-flipbook72-r3";
         public LobbyParameters parameters = new LobbyParameters();
 
         // Unity 对已存在 ScriptableObject 新增序列化字段时会把 float 留为 0，
@@ -65,9 +66,9 @@ namespace Miscalculation.CharacterLobby
         // 仅控制台交互/导入时反射，不在动效帧循环中读取。
         public static readonly LobbyParameterSpec[] All = {
             new LobbyParameterSpec("smokeDensity", "烟雾浓度", .25f, 1.6f, .01f, "倍", "调整烟带整体显色，不增加烟层和绘制次数；保留青紫笔触。与可见度相乘后上限为 1。"),
-            new LobbyParameterSpec("smokeRise", "烟雾流速", .35f, 1.55f, .05f, "倍", "控制序列帧推进速度，1 倍为 4.8 帧/秒，24 帧约 5 秒循环；相邻帧持续交叉混合。根部不移动。"),
-            new LobbyParameterSpec("smokeVisibility", "烟雾可见度", .25f, 2.2f, .05f, "倍", "提高或降低青紫烟雾的可见程度，不产生大面积雾团。屏幕混合，浓度与可见度存在饱和上限。"),
-            new LobbyParameterSpec("smokeStrandWidth", "烟带宽度", .45f, 1.8f, .05f, "倍", "仅以烟头为锚点横向缩放；高度不变。1 倍显示 282×456 个设计像素。"),
+            new LobbyParameterSpec("smokeRise", "烟雾流速", .35f, 1.55f, .05f, "倍", "控制序列帧推进速度。R3 图集在 1 倍时为 12 帧/秒，72 帧每 6 秒循环一次。"),
+            new LobbyParameterSpec("smokeVisibility", "烟雾可见度", .25f, 2.2f, .05f, "倍", "调整原图透明度的倍率，和浓度合乘后最高为原图透明度。出厂设置按原图显示。"),
+            new LobbyParameterSpec("smokeStrandWidth", "烟带宽度", .45f, 1.8f, .05f, "倍", "仅以烟头为锚点横向缩放。R3 图集在 1 倍时显示 256×512 个设计像素。"),
             new LobbyParameterSpec("emberIntensity", "烟头余烬强度", 0, 2.5f, .05f, "倍", "正在燃烧香烟的持续火点亮度，0 为关闭。低频呼吸会随台灯亮度调整反差，不影响碎火星。"),
             new LobbyParameterSpec("emberSize", "烟头余烬大小", .4f, 2.4f, .05f, "倍", "以 (1564,399) 为中心缩放烟头亮芯与局部辉光，不移动烟雾发射点。"),
             new LobbyParameterSpec("sparkIntensity", "碎火星与散火点", 0, 2.5f, .05f, "倍", "控制烟头偶发碎火星和烟灰缸 7 处散落火点的亮度。碎火星固定池上限 14，减少动态时不发射。"),

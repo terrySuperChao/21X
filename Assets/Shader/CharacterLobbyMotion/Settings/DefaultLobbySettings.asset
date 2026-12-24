@@ -13,29 +13,29 @@ MonoBehaviour:
   m_Name: DefaultLobbySettings
   m_EditorClassIdentifier: 
   parameters:
-    smokeDensity: 0.92
+    smokeDensity: 1
     smokeRise: 1
     smokeVisibility: 1
     smokeStrandWidth: 1
     smokeEnabled: 1
-    emberIntensity: 1
-    emberSize: 1
-    sparkIntensity: 1
-    rainDensity: 0.72
-    rainSpeed: 0.48
-    rainMaskTopLeftX: 144
-    rainMaskTopRightX: 552
-    rainMaskBottomX: 193
-    rainMaskBottomY: 143
+    emberIntensity: 1.5
+    emberSize: 1.5
+    sparkIntensity: 2.5
+    rainDensity: 0.6
+    rainSpeed: 0.6
+    rainMaskTopLeftX: 35
+    rainMaskTopRightX: 471
+    rainMaskBottomX: 80
+    rainMaskBottomY: 138
     rainMaskDebug: 0
     dustDensity: 0.72
-    dustBrightness: 1.15
-    dustSize: 1.1
+    dustBrightness: 1.2
+    dustSize: 1.2
     lampTransition: 420
     sceneLampStrength: 1
     sceneFarBrightness: 0.48
-    sceneOffBrightness: 0.32
-    sceneMoonStrength: 0.46
+    sceneOffBrightness: 0.3
+    sceneMoonStrength: 0.6
     rainEnabled: 1
     dustEnabled: 1
     reducedMotion: 0
