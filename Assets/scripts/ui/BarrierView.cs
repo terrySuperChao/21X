@@ -21,7 +21,6 @@ public class BarrierView : MonoBehaviour, IBaseView
     public GameObject console;
     public GameObject modeContainer;
 
-    public GameObject windowShadow;
     public LobbyController controller;
     public void init()
     {
@@ -625,7 +624,6 @@ public class BarrierView : MonoBehaviour, IBaseView
     public void onSwitchLight()
     {
         bool lampOn = this.controller.Current.lampOn;
-        this.windowShadow.SetActive(lampOn);
         this.controller.SetLamp(!lampOn);
     }
 }

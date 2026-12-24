@@ -4,6 +4,9 @@ using UnityEngine.UI;
 public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerMoveHandler
 {
     private Texture _normalTexture;
+    private bool nativePair;
+    private bool hovering;
+    private Vector2 normalPosition, hoverPosition;
     public Texture hoverTexture;
     public RawImage rawImage;
    
@@ -22,7 +25,8 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
         }
 
         if (this.hoverTexture != null) {
-            this.rawImage.texture = this.hoverTexture;
+            hovering = true;
+            Show(hoverTexture, hoverPosition);
         }
     }
 
@@ -38,8 +42,28 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
         }
 
         if (this._normalTexture != null){
-            this.rawImage.texture = this._normalTexture;
+            hovering = false;
+            Show(_normalTexture, normalPosition);
         }
+    }
+
+    // 两张图的透明留边不同。仅调整子图，保持按钮及文字的布局不变。
+    public void SetNativePair(Texture normal, Texture hover, Vector2 normalOffset, Vector2 hoverOffset)
+    {
+        nativePair = true;
+        _normalTexture = normal;
+        hoverTexture = hover;
+        normalPosition = normalOffset;
+        hoverPosition = hoverOffset;
+        Show(hovering ? hover : normal, hovering ? hoverPosition : normalPosition);
+    }
+
+    private void Show(Texture texture, Vector2 position)
+    {
+        rawImage.texture = texture;
+        if (!nativePair) return;
+        rawImage.SetNativeSize();
+        rawImage.rectTransform.anchoredPosition = position;
     }
 
     public void updateHover(Texture hoverTexture) {

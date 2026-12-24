@@ -12,7 +12,6 @@ public class LobbyView : MonoBehaviour, IBaseView
     public GameObject mainSkillDesc;
     public GameObject playerRoleDesc;
     public GameObject secondSkillList;
-    public GameObject windowShadow;
     public GameObject expSlider;
     public GameObject expLevel;
     public GameObject startButton;
@@ -21,11 +20,32 @@ public class LobbyView : MonoBehaviour, IBaseView
     public SelectionDoodleGraphic[] chapterSelections;
     public SelectionDoodleGraphic[] difficultySelections;
 
-    public Texture[] tabNormalTextures;//正常
-    public Texture[] tabSelectTextures;//选择
+    [System.Serializable]
+    public struct TabLook
+    {
+        public Text label;
+        public Text selectedLabel;
+        [Tooltip("仅用于大厅页签展示，不写入角色解锁数据")]
+        public bool disabled;
+    }
 
+    [System.Serializable]
+    public struct ChipLayout
+    {
+        public Vector2 normalOffset;
+        public Vector2 hoverOffset;
+    }
+
+    public Texture[] tabNormalTextures;
+    public Texture[] tabSelectTextures;
+    public TabLook[] tabLooks;
+    public Vector2 selectedTabOffset;
+    public GameObject mainSkillIcon;
+    public GameObject descriptionPaper;
+    public Text[] difficultyLabels;
     public Texture[] startNormalTextures;
     public Texture[] startHoverTextures;
+    public ChipLayout[] chipLayouts;
 
     public Texture[] secondSkillTextures1; //技能1
     public Texture[] secondSkillTextures2; //技能2
@@ -58,42 +78,40 @@ public class LobbyView : MonoBehaviour, IBaseView
         this.onHardClick(0);
     }
 
-    private void switchTab(int index) {
-        PlayerRoleConfig playerRoleConfig = GameStaticConfigMgr.Instance.getPlayerRoleConfig();
-        List<PlayerRole> playerRoles = playerRoleConfig.getPlayerRole();
-        for (int i = 0; i < this.tabGameObject.Length; i++)
+    private void switchTab(int index)
+    {
+        if (index < 0 || index >= tabLooks.Length || tabLooks[index].disabled) return;
+
+        List<PlayerRole> roles = GameStaticConfigMgr.Instance.getPlayerRoleConfig().getPlayerRole();
+        if (index >= roles.Count) return;
+        for (int i = 0; i < tabGameObject.Length; i++)
         {
-            PlayerRole playerRole = playerRoles[i];
-            GameObject gameObject = this.tabGameObject[i].gameObject;
-            Text text = gameObject.GetComponentInChildren<Text>();
-            Button button = gameObject.GetComponentInChildren<Button>();
-            RawImage rawImage = gameObject.GetComponentInChildren<RawImage>();
-            text.text = playerRole.name;
-
-            if (i == index) {
-                button.interactable = false;
-                button.GetComponent<Text>().fontSize = 36;
-                button.GetComponent<RectTransform>().localPosition = new Vector3(0, 35, 0);
-                button.GetComponent<HoverImage>().enabled = false;
-                rawImage.texture = this.tabSelectTextures[i];
-                this.updatePlayerRole(playerRole);
-                this.updateDiff(playerRole.id);
-                this._selectRole = playerRole;
-            } else {
-                button.interactable = true;
-                button.GetComponent<Text>().fontSize = 25;
-                button.GetComponent<RectTransform>().localPosition = new Vector3(0, 0, 0);
-                button.GetComponent<HoverImage>().enabled = true;
-                rawImage.texture = this.tabNormalTextures[i];
-            }
-
-            RectTransform rawRect = rawImage.gameObject.GetComponent<RectTransform>();
-            rawRect.sizeDelta = new Vector2(rawImage.texture.width, rawImage.texture.height);
+            var look = tabLooks[i];
+            var button = tabGameObject[i].GetComponentInChildren<Button>();
+            var hover = button.GetComponent<HoverImage>();
+            bool selected = i == index;
+            bool available = i < roles.Count && !look.disabled && !selected;
+            button.interactable = available;
+            hover.enabled = available;
+            // 页签文字、选中签和命中框彼此独立。换签时清除上一次的悬停图。
+            var image = hover.rawImage;
+            image.texture = selected ? tabSelectTextures[i] : tabNormalTextures[i];
+            image.SetNativeSize();
+            image.rectTransform.anchoredPosition = selected ? selectedTabOffset : Vector2.zero;
+            var roleName = i < roles.Count ? roles[i].name : string.Empty;
+            look.label.text = look.selectedLabel.text = roleName;
+            look.label.gameObject.SetActive(!selected);
+            look.selectedLabel.gameObject.SetActive(selected);
         }
-
+        var role = roles[index];
+        updatePlayerRole(role);
+        updateDiff(role.id);
+        _selectRole = role;
     }
 
     private void updatePlayerRole(PlayerRole playerRole) {
+        mainSkillIcon.SetActive(playerRole.mainSkills.Count > 0);
+        descriptionPaper.SetActive(!string.IsNullOrEmpty(playerRole.desc));
         if (playerRole.mainSkills.Count == 0)
         {
             this.mainSkillName.GetComponent<Text>().text = "";
@@ -130,26 +148,23 @@ public class LobbyView : MonoBehaviour, IBaseView
         }
 
         IRoleStatistics roleStatistics = GameStatisticsMgr.Instance.getRoleStatistics(playerRole.id);
-        for (int i = 0; i < playerRole.secondSkills.Count; i++)
+        // 每次遍历固定的展示槽，清掉上一角色的提示和图标，包括没有技能的角色。
+        for (int i = 0; i < secondSkillList.transform.childCount; i++)
         {
-            Skill skill = playerRole.secondSkills[i];
-            GameObject gameObject = this.secondSkillList.transform.GetChild(i).gameObject;
-            gameObject.GetComponent<HoverSecondSkill>().setSecondSkill(skill);
+            GameObject slot = secondSkillList.transform.GetChild(i).gameObject;
+            var skill = i < playerRole.secondSkills.Count ? playerRole.secondSkills[i] : null;
+            slot.GetComponent<HoverSecondSkill>().setSecondSkill(skill);
+            slot.SetActive(skill != null);
+            if (skill == null) continue;
 
-            Text text = gameObject.GetComponentInChildren<Text>();
-            RawImage rawImage = gameObject.GetComponent<RawImage>();
-
-            if (roleStatistics.level >= skill.unLockLevel)
-            {
-                rawImage.texture = textures[i];
-                text.text = skill.name;
-            }else{
-                rawImage.texture = this.secondSkillLockTexture;
-                text.text = "Lv." + skill.unLockLevel + "解锁";
-            }
-
-            RectTransform rawRect = rawImage.gameObject.GetComponent<RectTransform>();
-            rawRect.sizeDelta = new Vector2(rawImage.texture.width, rawImage.texture.height);
+            var text = slot.GetComponentInChildren<Text>();
+            var image = slot.GetComponent<RawImage>();
+            bool unlocked = roleStatistics.level >= skill.unLockLevel;
+            image.texture = unlocked ? (i < textures.Length ? textures[i] : null) : secondSkillLockTexture;
+            image.enabled = image.texture != null;
+            text.text = unlocked ? skill.name : "Lv." + skill.unLockLevel + "解锁";
+            text.fontSize = unlocked ? 25 : 20;
+            text.color = unlocked ? Color.black : new Color(0, 0, 0, .7f);
         }
 
         int expConfig = 0;
@@ -221,11 +236,12 @@ public class LobbyView : MonoBehaviour, IBaseView
 
     public void onSwitchLight() {
         bool lampOn = this.controller.Current.lampOn;
-        this.windowShadow.SetActive(lampOn);
         this.controller.SetLamp(!lampOn);
     }
 
     public void onHardClick(int index) {
+        for (int i = 0; i < difficultyLabels.Length; i++)
+            difficultyLabels[i].color = i == index ? Color.white : Color.black;
         this.selectOne(this.difficultySelections, index);
         this.selectHover(index);
     }
@@ -244,14 +260,11 @@ public class LobbyView : MonoBehaviour, IBaseView
     }
 
     void selectHover(int index) {
-        if (index < 0 || index >= this.startNormalTextures.Length || index >= this.startHoverTextures.Length) {
+        if (index < 0 || index >= this.startNormalTextures.Length || index >= this.startHoverTextures.Length || index >= chipLayouts.Length) {
             return;
         }
-        Texture texture = this.startNormalTextures[index];
-        this.startButton.GetComponent<RawImage>().texture = texture;
-        RectTransform rawRect = this.startButton.GetComponent<RectTransform>();
-        rawRect.sizeDelta = new Vector2(texture.width, texture.height);
-        HoverImage hoverImage = this.startButton.GetComponent<HoverImage>();
-        hoverImage.updateHover(this.startHoverTextures[index]);
+        var layout = chipLayouts[index];
+        startButton.GetComponent<HoverImage>().SetNativePair(
+            startNormalTextures[index], startHoverTextures[index], layout.normalOffset, layout.hoverOffset);
     }
 }
