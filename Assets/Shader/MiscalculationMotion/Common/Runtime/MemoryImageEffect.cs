@@ -25,7 +25,7 @@ namespace Miscalculation.Motion.Common
         Material runtimeMaterial;
         MemoryTransitionSettings settings = new MemoryTransitionSettings();
         float from, to, elapsed, duration;
-        bool counted;
+        bool counted, borrowedMaterial, visibilityInitialized;
         static int activeCount;
         static readonly int VisibilityId = Shader.PropertyToID("_Visibility");
         static readonly int NoiseId = Shader.PropertyToID("_NoiseTex");
@@ -36,8 +36,25 @@ namespace Miscalculation.Motion.Common
         static readonly int FringeId = Shader.PropertyToID("_FringeStrength");
 
         void Awake() { if (!target) target = GetComponent<Graphic>(); }
-        void Start() { Initialize(); SetVisibleImmediate(startVisible); }
-        void OnDestroy() { ReleaseSlot(); if (runtimeMaterial) Destroy(runtimeMaterial); }
+        void Start()
+        {
+            // 预制体可能在 Start 前已完成初始化，首次启用时不能重置正在播放的显隐。
+            if (visibilityInitialized) return;
+            Initialize();
+            SetVisibleImmediate(startVisible);
+        }
+
+        // 已经有独立运行时材质的场景物件可共用它。调用方负责材质的生命周期。
+        public void BindRuntimeMaterial(Material instance)
+        {
+            if (!instance || !target || target.material != instance || !instance.HasProperty(VisibilityId))
+                throw new ArgumentException("显隐材质未绑定到目标或缺少 _Visibility");
+            if (runtimeMaterial && runtimeMaterial != instance)
+                throw new InvalidOperationException("请在显隐组件初始化前绑定运行时材质");
+            runtimeMaterial = instance;
+            borrowedMaterial = true;
+        }
+        void OnDestroy() { ReleaseSlot(); if (runtimeMaterial && !borrowedMaterial) Destroy(runtimeMaterial); }
         void OnDisable() { ReleaseSlot(); IsAnimating = false; }
 
         public void Initialize()
@@ -71,6 +88,7 @@ namespace Miscalculation.Motion.Common
 
         public void SetVisibleImmediate(bool visible)
         {
+            visibilityInitialized = true;
             ReleaseSlot(); IsAnimating = false; Visibility = visible ? 1 : 0;
             if (target) target.enabled = visible; ApplyVisibility(); enabled = false;
         }
@@ -80,6 +98,7 @@ namespace Miscalculation.Motion.Common
         public bool PlayTo(bool visible, float seconds)
         {
             Initialize(); if (!runtimeMaterial || !target) return false;
+            if (!visibilityInitialized) SetVisibleImmediate(startVisible);
             float destination = visible ? 1 : 0;
             if (!IsAnimating && Mathf.Abs(Visibility - destination) < .0001f) return false;
             if (!IsAnimating && activeCount >= MaxSimultaneousAnimations) { SetVisibleImmediate(visible); return false; }

@@ -1,0 +1,100 @@
+{
+    "schemaVersion": 1,
+    "motionVersion": "1.0.14",
+    "algorithmVersion": "common-motion-v1.0.14-card-hover-travel",
+    "profileId": "common.default",
+    "profileName": "全局通用动效",
+    "reducedMotion": false,
+    "seed": 539363592,
+    "itemMemory": {
+        "appearDurationMs": 900.0,
+        "disappearDurationMs": 900.0,
+        "rebuildDurationMs": 360.0,
+        "fragmentScale": 1.15,
+        "fragmentSoftness": 0.055,
+        "fragmentIrregularity": 0.68,
+        "fringeStrength": 0.24
+    },
+    "cardArtworkMemory": {
+        "appearDurationMs": 900.0,
+        "disappearDurationMs": 900.0,
+        "rebuildDurationMs": 1200.0,
+        "fragmentScale": 0.92,
+        "fragmentSoftness": 0.045,
+        "fragmentIrregularity": 0.58,
+        "fringeStrength": 0.2
+    },
+    "transfer": {
+        "durationMs": 460.0,
+        "heightProjectionY": 0.0,
+        "startScale": 4.2,
+        "shadowStartScale": 1.55,
+        "shadowStartAlpha": 0.03,
+        "shadowContactAlpha": 0.22,
+        "impactScaleX": 1.08,
+        "impactScaleY": 0.88,
+        "rebound": 0.055,
+        "rotationDeg": -2.5,
+        "impactHoldMs": 35.0,
+        "easing": "easeInCubic"
+    },
+    "difficultySelection": {
+        "durationMs": 420.0,
+        "strokeWidth": 3.8,
+        "edgeFeather": 1.15,
+        "taperLength": 18.0,
+        "paddingX": 4.0,
+        "paddingY": 6.0,
+        "color": "#440006"
+    },
+    "chapterSelection": {
+        "durationMs": 540.0,
+        "strokeWidth": 4.2,
+        "edgeFeather": 1.15,
+        "taperLength": 18.0,
+        "paddingX": 12.0,
+        "paddingY": 12.0,
+        "color": "#7B0611"
+    },
+    "buttonA": {
+        "durationMs": 180.0,
+        "pressScaleX": 0.96,
+        "pressScaleY": 0.94,
+        "offsetY": -2.0,
+        "rotationDeg": 0.0,
+        "overshoot": 0.025,
+        "accentColor": "#7C3AED"
+    },
+    "buttonB": {
+        "durationMs": 230.0,
+        "pressScaleX": 0.92,
+        "pressScaleY": 0.92,
+        "offsetY": 0.0,
+        "rotationDeg": 0.0,
+        "overshoot": 0.055,
+        "accentColor": "#28D9D5"
+    },
+    "buttonC": {
+        "durationMs": 320.0,
+        "pressScaleX": 0.9,
+        "pressScaleY": 0.9,
+        "offsetY": 0.0,
+        "rotationDeg": -6.0,
+        "overshoot": 0.12,
+        "accentColor": "#22D7E8"
+    },
+    "screen": {
+        "entranceDurationMs": 600.0,
+        "exitDurationMs": 600.0,
+        "entranceBlackHoldMs": 80.0,
+        "exitBlackHoldMs": 80.0,
+        "reducedDurationMs": 180.0,
+        "easing": "easeInOutCubic"
+    },
+    "cardHover": {
+        "loopDurationMs": 20000,
+        "highlightPercent": 30,
+        "highlightLengthPercent": 30,
+        "blackOutlinePx": 1
+    }
+}

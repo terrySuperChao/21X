@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using Miscalculation.Motion.Common;
 namespace Miscalculation.CharacterLobby
 {
     /// <summary>只管理自身效果子树。不会创建/替换 Canvas、EventSystem 或业务 Button，不修改全局时间/渲染设置。</summary>
@@ -14,6 +15,10 @@ namespace Miscalculation.CharacterLobby
         public RectTransform sceneForegroundShadowRoot;
         [Tooltip("可选：全场景黑场层。由接入者指定覆盖范围；不绑定时自动在自身效果下创建。")]
         public Image transitionCover;
+        [Tooltip("通用动效 Common 原始 JSON。与大厅环境参数独立。")]
+        public TextAsset commonJson;
+        public FullScreenBlackTransition screenFade;
+        public CommonMotionProfile Common {get;private set;}
         public bool showBackground=true,playEntranceOnEnable=true;
         public GameObject debugConsoleRoot;
         public LobbyParameters Current {get;private set;}
@@ -55,6 +60,7 @@ namespace Miscalculation.CharacterLobby
             smoke.material=art.screenMaterial;
             if(!transitionCover){transitionCover=NewRect<Image>("Scene Black Transition",designRoot);transitionCover.color=new Color(0,0,0,0);}
             transitionCover.transform.SetAsLastSibling();transitionCover.raycastTarget=false;
+            ConfigureCommon();
             ready=true;RefreshDesignScreenRect(true);UpdateMaterial();RenderSmoke();
             if(playEntranceOnEnable)PlayEntrance();
         }
@@ -77,9 +83,70 @@ namespace Miscalculation.CharacterLobby
         void BeginLamp(bool on){lampStart=LampLevel;lampTarget=on?1:0;lampElapsed=0;}
         /// <summary>完全禁用可选控制台（含热键/启动钮/事件监听），不暂停环境动效。</summary>
         public void SetDebugConsoleEnabled(bool value){if(debugConsoleRoot)debugConsoleRoot.SetActive(value);}
+        // 保留原 JSON 的版本标识。通用示例 v1.0.16 导出的 Common 配置格式仍为 v1.0.14。
+        public static CommonMotionProfile ReadCommon(TextAsset asset)
+        {
+            if(!asset)throw new ArgumentException("缺少 Common 配置");
+            var p=JsonUtility.FromJson<CommonMotionProfile>(asset.text);
+            if(p==null || p.motionVersion!="1.0.14" || p.algorithmVersion!="common-motion-v1.0.14-card-hover-travel"
+                || p.itemMemory==null || p.difficultySelection==null || p.screen==null)
+                throw new ArgumentException("Common 版本或分组不匹配");
+            p.Validate();
+            var circle=p.difficultySelection;
+            if(!MotionMath.Finite(circle.paddingX)||!MotionMath.Finite(circle.paddingY)||
+               circle.paddingX<0||circle.paddingX>200||circle.paddingY<0||circle.paddingY>100)
+                throw new ArgumentException("难度画圈留白超出范围");
+            return p;
+        }
+
+        void ConfigureCommon()
+        {
+            if(!commonJson && !screenFade)return;
+            try
+            {
+                if(!screenFade)throw new ArgumentException("缺少通用黑场组件");
+                var p=ReadCommon(commonJson);
+                screenFade.blackOverlay=transitionCover;
+                screenFade.Configure(p.screen,p.reducedMotion);
+                screenFade.Completed+=CompleteFade;
+                Common=p;
+            }
+            catch(ArgumentException e){Debug.LogError("[Lobby] 通用动效配置无效，退回原过渡："+e.Message,this);}
+        }
+
         public void PlayEntrance(){if(!ready)return;SetBlack(1);BeginFade(0,true);}
         public void PlayExit(){if(!ready)return;BeginFade(1,false);}
-        void BeginFade(float target,bool enter){fadeStart=BlackAlpha;fadeTarget=target;fadeElapsed=0;fadeDuration=Current.reducedMotion?.18f:.52f;fadeEnter=enter;fadeActive=true;transitionCover.raycastTarget=true;}
+        void BeginFade(float target,bool enter)
+        {
+            fadeEnter=enter;
+            fadeActive=true;
+            if(Common!=null)
+            {
+                if(enter)screenFade.PlayEntrance();else screenFade.PlayExit();
+            }
+            else
+            {
+                fadeStart=BlackAlpha;fadeTarget=target;fadeElapsed=0;
+                fadeDuration=Current.reducedMotion?.18f:.52f;
+            }
+            // 通用演示允许在入场时点控件。正式两页保持原来的全程输入遮挡。
+            transitionCover.raycastTarget=true;
+        }
+
+        void CompleteFade()
+        {
+            if(!fadeActive)return;
+            fadeActive=false;
+            transitionCover.raycastTarget=!fadeEnter;
+            if(fadeEnter)EntranceCompleted?.Invoke();else ExitCompleted?.Invoke();
+        }
+
+        void OnDisable()
+        {
+            if(screenFade && fadeActive)screenFade.SetImmediate(false);
+            fadeActive=false;
+            if(transitionCover)transitionCover.raycastTarget=false;
+        }
         void SetBlack(float a){if(transitionCover)transitionCover.color=new Color(0,0,0,Mathf.Clamp01(a));}
         public void StepSmokeFrame(){Paused=true;int count=SmokeFrameCount;if(count>0)smokeClock=(Math.Floor(smokeClock)+1)%count;RenderSmoke();}
         public void ResetPlayback(){Simulation=new LobbySimulation(Current);smokeClock=0;RenderSmoke();}
@@ -97,8 +164,8 @@ namespace Miscalculation.CharacterLobby
             if(!Paused&&count>0){Simulation.Step(dt,Current);smokeClock=(smokeClock+dt*art.smokeFramesPerSecond*Current.smokeRise*(Current.reducedMotion?.35:1))%count;}
             bool lightDirty=false;
             if(LampLevel!=lampTarget){lampElapsed+=dt;float t=Mathf.Clamp01(lampElapsed/Mathf.Max(.001f,Current.lampTransition*.001f));LampLevel=t>=1?lampTarget:Mathf.Lerp(lampStart,lampTarget,LobbyMath.Ease(t));lightDirty=true;}
-            if(fadeActive){fadeElapsed+=dt;float t=Mathf.Clamp01(fadeElapsed/fadeDuration);SetBlack(t>=1?fadeTarget:Mathf.Lerp(fadeStart,fadeTarget,LobbyMath.Ease(t,fadeEnter)));
-                if(t>=1){fadeActive=false;transitionCover.raycastTarget=fadeTarget>0;if(fadeEnter)EntranceCompleted?.Invoke();else ExitCompleted?.Invoke();}}
+            if(fadeActive && Common==null){fadeElapsed+=dt;float t=Mathf.Clamp01(fadeElapsed/fadeDuration);SetBlack(t>=1?fadeTarget:Mathf.Lerp(fadeStart,fadeTarget,LobbyMath.Ease(t,fadeEnter)));
+                if(t>=1)CompleteFade();}
             if(Screen.width!=lastScreenWidth||Screen.height!=lastScreenHeight){RefreshDesignScreenRect(false);lightDirty=true;}
             if(lightDirty){UpdateMaterial();ApplySceneLighting();}RenderSmoke();
         }
@@ -141,6 +208,6 @@ namespace Miscalculation.CharacterLobby
             }
             view.canvasRenderer.SetAlpha(alpha);
         }
-        void OnDestroy(){if(bgMaterial)Destroy(bgMaterial);if(fxMaterial)Destroy(fxMaterial);}
+        void OnDestroy(){if(screenFade)screenFade.Completed-=CompleteFade;if(bgMaterial)Destroy(bgMaterial);if(fxMaterial)Destroy(fxMaterial);}
     }
 }

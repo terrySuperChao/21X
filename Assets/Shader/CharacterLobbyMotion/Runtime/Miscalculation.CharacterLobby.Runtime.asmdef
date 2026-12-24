@@ -1,1 +1,1 @@
-{"name":"Miscalculation.CharacterLobby.Runtime","references":["Unity.ugui"]}
+{"name":"Miscalculation.CharacterLobby.Runtime","references":["Unity.ugui","Miscalculation.Motion.Common"]}
