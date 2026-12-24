@@ -7,7 +7,6 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
     private bool nativePair;
     private bool hovering;
     private Vector2 normalPosition, hoverPosition;
-    private RawImage hoverLayer;
     public bool IsHovering => hovering;
     public event System.Action NativeHoverEntered;
     public Texture hoverTexture;
@@ -52,10 +51,9 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
     }
 
     // 两张图的透明留边不同。仅调整子图，保持按钮及文字的布局不变。
-    public void SetNativePair(Texture normal, Texture hover, Vector2 normalOffset, Vector2 hoverOffset, RawImage separateHover = null)
+    public void SetNativePair(Texture normal, Texture hover, Vector2 normalOffset, Vector2 hoverOffset)
     {
         nativePair = true;
-        hoverLayer = separateHover;
         _normalTexture = normal;
         hoverTexture = hover;
         normalPosition = normalOffset;
@@ -65,17 +63,11 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
 
     private void Show(Texture texture, Vector2 position)
     {
-        // 大厅的悬停图单独位于窗影上方，移出时原图沿用当前台灯光照。
-        if (hoverLayer)
-        {
-            hoverLayer.enabled = hovering;
-            rawImage.enabled = !hovering;
-        }
-        var image = hoverLayer && hovering ? hoverLayer : rawImage;
-        image.texture = texture;
+        // 两态共用桌面光照、窗影和同一份材质，只替换贴图与对齐偏移。
+        rawImage.texture = texture;
         if (!nativePair) return;
-        image.SetNativeSize();
-        image.rectTransform.anchoredPosition = position;
+        rawImage.SetNativeSize();
+        rawImage.rectTransform.anchoredPosition = position;
     }
 
     private void OnDisable()

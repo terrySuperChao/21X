@@ -1,7 +1,6 @@
 ﻿using Miscalculation.CharacterLobby;
 using Miscalculation.Motion.Common;
 using UnityEngine;
-using UnityEngine.UI;
 
 /// <summary>只切换大厅物件的外观。选择和开局请求始终由 LobbyView 处理。</summary>
 [DisallowMultipleComponent]
@@ -9,8 +8,6 @@ public sealed class LobbyCommonMotion : MonoBehaviour
 {
     public MemoryImageEffect chipEffect;
     public MemoryImageEffect toolEffect;
-    [Tooltip("放在窗影上方、开始文字下方的悬停筹码")]
-    public RawImage hoverChip;
 
     LobbyView view;
     HoverImage hover;
@@ -84,7 +81,7 @@ public sealed class LobbyCommonMotion : MonoBehaviour
     {
         var layout = view.chipLayouts[difficulty];
         hover.SetNativePair(view.startNormalTextures[difficulty], view.startHoverTextures[difficulty],
-            layout.normalOffset, layout.hoverOffset, hoverChip);
+            layout.normalOffset, layout.hoverOffset);
     }
 
     void FinishChips()
