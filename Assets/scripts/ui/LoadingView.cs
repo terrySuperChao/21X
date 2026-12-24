@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Drawing;
 using UnityEngine;
 
 public class LoadingView : MonoBehaviour,IBaseView
@@ -26,19 +25,26 @@ public class LoadingView : MonoBehaviour,IBaseView
     }
 
 
+    private static PageIndex Destination()
+    {
+        var game = GameDataMgr.Instance;
+        return game.getGameState() == GameState.idle ? PageIndex.EntryView : game.getPageIndex();
+    }
+
     private IEnumerator gotoLobbyView()
     {
-        yield return new WaitForSeconds(1.0f);
+        // 利用原有加载时间预读大厅。存档直接恢复局内页面时不启动预读。
+        var ui = UIMgr.Instance;
+        var request = Destination() == PageIndex.EntryView
+            ? ui.PreloadViewAfter(nameof(PageIndex.EntryView), nameof(PageIndex.LobbyView))
+            : null;
 
-        string pageName = "";
-        if (GameDataMgr.Instance.getGameState() == GameState.idle)
-        {
-            pageName = Enum.GetName(typeof(PageIndex), PageIndex.EntryView);
-        }
-        else {
-            pageName = Enum.GetName(typeof(PageIndex), GameDataMgr.Instance.getPageIndex());
-        }
-        UIMgr.Instance.showView(pageName);
+        yield return new WaitForSeconds(1.0f);
+        if (request != null && !request.isDone && Destination() == PageIndex.EntryView)
+            yield return request;
+
+        // 按原切页时机重新读档内目标，预取结果不参与导航决策。
+        ui.showView(Enum.GetName(typeof(PageIndex), Destination()));
     }
 
         // Start is called before the first frame update

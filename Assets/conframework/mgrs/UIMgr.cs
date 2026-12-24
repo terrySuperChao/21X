@@ -12,7 +12,16 @@ public class UIMgr : Singleton<UIMgr>
     private GameObject _tip = null;
     private List<IViewInfo> _viewInfos = null;
     private Dictionary<string,GameObject> _mapViews = new Dictionary<string, GameObject>();
+    private sealed class ViewPreload
+    {
+        public string owner;
+        public IViewInfo target;
+        public ResourceRequest request;
+    }
+    private ViewPreload _preload;
+
     public void init(GameObject scene,string path) {
+        _preload = null;
         this._viewInfos = JsonMgr.Instance.readObject<List<IViewInfo>>(path);
         this._scene = scene;
         this.initLayers();
@@ -36,16 +45,44 @@ public class UIMgr : Singleton<UIMgr>
         return newObject;
     }
 
-    public void showView(string name) {
-        IViewInfo tempInfo = null;
-        for (int i = 0; i < this._viewInfos.Count; i++) {
-            IViewInfo viewInfo = this._viewInfos[i];
-            if (viewInfo.name == name) {
-                tempInfo = viewInfo;
-                break;
+    private IViewInfo FindViewInfo(string name)
+    {
+        foreach (var info in _viewInfos)
+            if (info.name == name) return info;
+        return null;
+    }
+
+    // 只预读资源，不创建页面，不进入 _mapViews 或触发业务生命周期。
+    public ResourceRequest PreloadViewAfter(string owner, string target)
+    {
+        var info = FindViewInfo(target);
+        if (info == null || string.IsNullOrEmpty(info.resPath)) return null;
+        if (_preload != null && _preload.owner == owner && _preload.target == info)
+            return _preload.request;
+
+        var request = Resources.LoadAsync<GameObject>(info.resPath);
+        _preload = new ViewPreload { owner = owner, target = info, request = request };
+        return request;
+    }
+
+    private GameObject GetViewPrefab(IViewInfo info)
+    {
+        var pending = _preload;
+        // 在来源页打开弹窗、刷新自身时保留。下一次同层切页（含改走续局）即释放。
+        if (pending != null && info.viewType == pending.target.viewType && info.name != pending.owner)
+        {
+            _preload = null;
+            if (info == pending.target && pending.request != null && pending.request.isDone)
+            {
+                var prefab = pending.request.asset as GameObject;
+                if (prefab) return prefab;
             }
         }
+        return Resources.Load<GameObject>(info.resPath);
+    }
 
+    public void showView(string name) {
+        var tempInfo = FindViewInfo(name);
         if (tempInfo == null) return;
 
         if (this._mapViews.ContainsKey(name))
@@ -59,7 +96,12 @@ public class UIMgr : Singleton<UIMgr>
         }
         else
         {
-            GameObject prefab = Resources.Load<GameObject>(tempInfo.resPath);
+            GameObject prefab = GetViewPrefab(tempInfo);
+            if (!prefab)
+            {
+                Debug.LogError($"无法加载界面 {name}，请核对资源路径 {tempInfo.resPath}");
+                return;
+            }
             GameObject gameObject = UnityEngine.Object.Instantiate(prefab, new Vector3(0, 0, 0), Quaternion.identity);
             gameObject.name = name;
             Transform parent = null;
