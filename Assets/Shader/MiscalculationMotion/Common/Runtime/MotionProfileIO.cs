@@ -9,6 +9,22 @@ namespace Miscalculation.Motion.Common
     {
         public const int MaxJsonBytes = 128 * 1024;
 
+        // 保留原 JSON 的版本标识。通用示例 v1.0.16 导出的 Common 配置格式仍为 v1.0.14。
+        public static CommonMotionProfile ReadPreset(TextAsset asset)
+        {
+            if(!asset)throw new ArgumentException("缺少 Common 配置");
+            var p=JsonUtility.FromJson<CommonMotionProfile>(asset.text);
+            if(p==null || p.motionVersion!="1.0.14" || p.algorithmVersion!="common-motion-v1.0.14-card-hover-travel"
+                || p.itemMemory==null || p.difficultySelection==null || p.screen==null)
+                throw new ArgumentException("Common 版本或分组不匹配");
+            p.Validate();
+            var circle=p.difficultySelection;
+            if(!MotionMath.Finite(circle.paddingX)||!MotionMath.Finite(circle.paddingY)||
+               circle.paddingX<0||circle.paddingX>200||circle.paddingY<0||circle.paddingY>100)
+                throw new ArgumentException("难度画圈留白超出范围");
+            return p;
+        }
+
         public static CommonMotionProfile ParseCommon(string json, out string note)
         {
             if (string.IsNullOrWhiteSpace(json) || Encoding.UTF8.GetByteCount(json) > MaxJsonBytes)

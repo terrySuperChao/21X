@@ -83,21 +83,7 @@ namespace Miscalculation.CharacterLobby
         void BeginLamp(bool on){lampStart=LampLevel;lampTarget=on?1:0;lampElapsed=0;}
         /// <summary>完全禁用可选控制台（含热键/启动钮/事件监听），不暂停环境动效。</summary>
         public void SetDebugConsoleEnabled(bool value){if(debugConsoleRoot)debugConsoleRoot.SetActive(value);}
-        // 保留原 JSON 的版本标识。通用示例 v1.0.16 导出的 Common 配置格式仍为 v1.0.14。
-        public static CommonMotionProfile ReadCommon(TextAsset asset)
-        {
-            if(!asset)throw new ArgumentException("缺少 Common 配置");
-            var p=JsonUtility.FromJson<CommonMotionProfile>(asset.text);
-            if(p==null || p.motionVersion!="1.0.14" || p.algorithmVersion!="common-motion-v1.0.14-card-hover-travel"
-                || p.itemMemory==null || p.difficultySelection==null || p.screen==null)
-                throw new ArgumentException("Common 版本或分组不匹配");
-            p.Validate();
-            var circle=p.difficultySelection;
-            if(!MotionMath.Finite(circle.paddingX)||!MotionMath.Finite(circle.paddingY)||
-               circle.paddingX<0||circle.paddingX>200||circle.paddingY<0||circle.paddingY>100)
-                throw new ArgumentException("难度画圈留白超出范围");
-            return p;
-        }
+        public static CommonMotionProfile ReadCommon(TextAsset asset) => MotionProfileIO.ReadPreset(asset);
 
         void ConfigureCommon()
         {

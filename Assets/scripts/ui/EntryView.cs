@@ -9,6 +9,9 @@ public class EntryView : MonoBehaviour,IBaseView
     public GameObject version;
     public GameObject continueGame;
     [SerializeField] private MenuScribbleHover newGameMotion;
+    [SerializeField] private ViewBlackTransition transition;
+    private bool InputLocked => !isActiveAndEnabled || (transition && transition.Transitioning);
+
     public void init()
     {
         
@@ -32,19 +35,32 @@ public class EntryView : MonoBehaviour,IBaseView
         continueGame.SetActive(showContinue);
         newGameMotion.SetHighlighted(!showContinue);
         version.GetComponent<Text>().text = GameVersion.version;
+        if (transition) transition.PlayEntrance();
     }
 
     public void onNewGameClick() {
-        string pageName = Enum.GetName(typeof(PageIndex), PageIndex.LobbyView);
-        UIMgr.Instance.showView(pageName);
+        if (InputLocked) return;
+        LeaveFor(nameof(PageIndex.LobbyView));
     }
 
     public void onContinueClick() {
+        if (InputLocked) return;
         GameDataMgr.Instance.setGameState(GameState.playing);
         GamePropertyMgr.Instance.save();
 
         string pageName = Enum.GetName(typeof(PageIndex), GameDataMgr.Instance.getPageIndex());
-        UIMgr.Instance.showView(pageName);
+        LeaveFor(pageName);
+    }
+
+    private void LeaveFor(string pageName)
+    {
+        if (!transition || string.IsNullOrEmpty(pageName) || pageName == nameof(EntryView))
+        {
+            UIMgr.Instance.showView(pageName);
+            return;
+        }
+
+        transition.PlayExit(() => UIMgr.Instance.showView(pageName));
     }
 
     public void onRuneClick() {
@@ -61,6 +77,7 @@ public class EntryView : MonoBehaviour,IBaseView
     }
 
     public void onSettingClick() {
+        if (InputLocked) return;
         // 弹层保留主菜单，清除底层焦点以免回车再次提交。
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(null);
         UIMgr.Instance.showView("SettingView");
@@ -68,6 +85,7 @@ public class EntryView : MonoBehaviour,IBaseView
 
     public void onQuitClick()
     {
+        if (InputLocked) return;
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
