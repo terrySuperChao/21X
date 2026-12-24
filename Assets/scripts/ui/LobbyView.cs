@@ -17,6 +17,7 @@ public class LobbyView : MonoBehaviour, IBaseView
     public GameObject startButton;
 
     public LobbyController controller;
+    public LobbyCommonMotion commonMotion;
     public SelectionDoodleGraphic[] chapterSelections;
     public SelectionDoodleGraphic[] difficultySelections;
 
@@ -61,6 +62,7 @@ public class LobbyView : MonoBehaviour, IBaseView
     public void init()
     {
         this.controller.Initialize();
+        commonMotion.Initialize(this);
     }
 
     public void beforeShow()
@@ -111,6 +113,7 @@ public class LobbyView : MonoBehaviour, IBaseView
         var role = roles[index];
         updatePlayerRole(role);
         updateDiff(role.id);
+        if (_selectRole != null && _selectRole.id != role.id) commonMotion.SwitchTools();
         _selectRole = role;
     }
 
@@ -204,7 +207,7 @@ public class LobbyView : MonoBehaviour, IBaseView
 
     private void playExit(System.Action onComplete)
     {
-        if (_leaving || !isActiveAndEnabled) return;
+        if (_leaving || !isActiveAndEnabled || (controller && controller.Transitioning)) return;
         _leaving = true;
         if (!controller || !controller.isActiveAndEnabled || controller.Current == null)
         {
@@ -236,7 +239,7 @@ public class LobbyView : MonoBehaviour, IBaseView
     }
 
     public void onStartGameClick() {
-        if (_leaving || !isActiveAndEnabled) return;
+        if (_leaving || !isActiveAndEnabled || (controller && controller.Transitioning)) return;
         if (GameDataMgr.Instance.getGameState() == GameState.playing)
         {
             UIMgr.Instance.showAlert("AlertView", "开始新的一局游戏，已保存的内容将被清除，是否确认继续?",
@@ -264,7 +267,8 @@ public class LobbyView : MonoBehaviour, IBaseView
     }
 
     public void onHardClick(int index) {
-        if (_leaving) return;
+        if (_leaving || index < 0 || index >= difficultyLabels.Length || index >= chipLayouts.Length ||
+            index >= startNormalTextures.Length || index >= startHoverTextures.Length) return;
         for (int i = 0; i < difficultyLabels.Length; i++)
         {
             var label = difficultyLabels[i];
@@ -274,7 +278,7 @@ public class LobbyView : MonoBehaviour, IBaseView
                 shadow.enabled = selected;
         }
         this.selectOne(this.difficultySelections, index);
-        this.selectHover(index);
+        commonMotion.SelectDifficulty(index);
     }
 
     void selectOne(SelectionDoodleGraphic[] values, int index)
@@ -288,14 +292,5 @@ public class LobbyView : MonoBehaviour, IBaseView
                 else
                     values[i].Hide();
             }
-    }
-
-    void selectHover(int index) {
-        if (index < 0 || index >= this.startNormalTextures.Length || index >= this.startHoverTextures.Length || index >= chipLayouts.Length) {
-            return;
-        }
-        var layout = chipLayouts[index];
-        startButton.GetComponent<HoverImage>().SetNativePair(
-            startNormalTextures[index], startHoverTextures[index], layout.normalOffset, layout.hoverOffset);
     }
 }

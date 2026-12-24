@@ -476,6 +476,78 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u9ED1\u5E2E"
+--- !u!1 &605015312650444435
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8424961178600969822}
+  - component: {fileID: 6602505522049516843}
+  - component: {fileID: 4816949572986733950}
+  m_Layer: 0
+  m_Name: "\u60AC\u505C\u7B79\u7801"
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &8424961178600969822
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605015312650444435}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5438867508620740506}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 18.5, y: 6.5}
+  m_SizeDelta: {x: 223, y: 165}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!222 &6602505522049516843
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605015312650444435}
+  m_CullTransparentMesh: 1
+--- !u!114 &4816949572986733950
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605015312650444435}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1344c3c82d62a2a41a3576d8abb8e3ea, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Texture: {fileID: 2800000, guid: 1bc18cbca568048409fd5e789915e869, type: 3}
+  m_UVRect:
+    serializedVersion: 2
+    x: 0
+    y: 0
+    width: 1
+    height: 1
 --- !u!1 &696353700389531048
 GameObject:
   m_ObjectHideFlags: 0
@@ -827,10 +899,10 @@ MonoBehaviour:
       m_Calls: []
   fitTarget: {fileID: 8680998456297590994}
   targetButton: {fileID: 0}
-  playOnTargetClick: 1
+  playOnTargetClick: 0
   showArrow: 1
-  duration: 0.72
-  padding: {x: 13, y: 1}
+  duration: 0.42000002
+  padding: {x: 4, y: 6}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
@@ -1236,6 +1308,7 @@ GameObject:
   - component: {fileID: 5721578399716677517}
   - component: {fileID: 2735057382293308317}
   - component: {fileID: 8434797914835706076}
+  - component: {fileID: 8726363575575195066}
   m_Layer: 0
   m_Name: Design 1920x1080
   m_TagString: Untagged
@@ -1311,6 +1384,8 @@ MonoBehaviour:
   designRoot: {fileID: 2148286306017916545}
   sceneForegroundShadowRoot: {fileID: 6087647814320056181}
   transitionCover: {fileID: 0}
+  commonJson: {fileID: 4900000, guid: 40e41ca850d74a4193ee24b5053c994b, type: 3}
+  screenFade: {fileID: 8726363575575195066}
   showBackground: 1
   playEntranceOnEnable: 1
   debugConsoleRoot: {fileID: 0}
@@ -1349,6 +1424,19 @@ MonoBehaviour:
     y: 0
     width: 1
     height: 1
+--- !u!114 &8726363575575195066
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2018965536527246192}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6fa8379fb6adc0d4aaedb35b263aee08, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  blackOverlay: {fileID: 0}
 --- !u!1 &2202635287765450127
 GameObject:
   m_ObjectHideFlags: 0
@@ -1535,6 +1623,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 8424961178600969822}
   - {fileID: 2714765414448944201}
   m_Father: {fileID: 1624441031406278191}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -2208,10 +2297,10 @@ MonoBehaviour:
       m_Calls: []
   fitTarget: {fileID: 6185411643554171417}
   targetButton: {fileID: 0}
-  playOnTargetClick: 1
+  playOnTargetClick: 0
   showArrow: 1
-  duration: 0.72
-  padding: {x: 13, y: 1}
+  duration: 0.42000002
+  padding: {x: 4, y: 6}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
@@ -4296,10 +4385,10 @@ MonoBehaviour:
       m_Calls: []
   fitTarget: {fileID: 8122145998825604210}
   targetButton: {fileID: 0}
-  playOnTargetClick: 1
+  playOnTargetClick: 0
   showArrow: 1
-  duration: 0.72
-  padding: {x: 13, y: 1}
+  duration: 0.42000002
+  padding: {x: 4, y: 6}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
@@ -4373,10 +4462,10 @@ MonoBehaviour:
       m_Calls: []
   fitTarget: {fileID: 3400144569145350254}
   targetButton: {fileID: 0}
-  playOnTargetClick: 1
+  playOnTargetClick: 0
   showArrow: 1
-  duration: 0.72
-  padding: {x: 13, y: 1}
+  duration: 0.42000002
+  padding: {x: 4, y: 6}
   strokeWidth: 3.8
   edgeFeather: 1.15
   taperLength: 18
@@ -5513,6 +5602,7 @@ GameObject:
   - component: {fileID: 7882267656028198928}
   - component: {fileID: 5853409241841837037}
   - component: {fileID: 3485658838277528268}
+  - component: {fileID: 228979531933677870}
   m_Layer: 0
   m_Name: Static Prop - Tools
   m_TagString: Untagged
@@ -5588,6 +5678,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   target: {fileID: 5853409241841837037}
   controller: {fileID: 5721578399716677517}
+--- !u!114 &228979531933677870
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7613339009005397923}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cdfb577e460a674e88ae65f5363d034, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  target: {fileID: 5853409241841837037}
+  materialTemplate: {fileID: 0}
+  noiseTexture: {fileID: 2800000, guid: 436e5407a678a6f49a0b3d54522de0d6, type: 3}
+  seed: 42
+  startVisible: 1
+  appeared:
+    m_PersistentCalls:
+      m_Calls: []
+  disappeared:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &7673206818086307759
 GameObject:
   m_ObjectHideFlags: 0
@@ -6404,6 +6517,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6497107375530993869}
   - component: {fileID: 6156605275173686237}
+  - component: {fileID: 7722797669564749880}
   m_Layer: 0
   m_Name: LobbyView
   m_TagString: Untagged
@@ -6454,6 +6568,7 @@ MonoBehaviour:
   expLevel: {fileID: 743117322456931796}
   startButton: {fileID: 2417292685252621565}
   controller: {fileID: 5721578399716677517}
+  commonMotion: {fileID: 7722797669564749880}
   chapterSelections: []
   difficultySelections:
   - {fileID: 6916545750486402486}
@@ -6537,6 +6652,21 @@ MonoBehaviour:
   secondSkillTextures5: []
   secondSkillTextures6: []
   secondSkillLockTexture: {fileID: 2800000, guid: 34683832433344637bf7dd5e4b47a66f, type: 3}
+--- !u!114 &7722797669564749880
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8105682527857957194}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 79aec54588f64880a6b0844dadf903d3, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  chipEffect: {fileID: 7360874298944100783}
+  toolEffect: {fileID: 228979531933677870}
+  hoverChip: {fileID: 4816949572986733950}
 --- !u!1 &8175182961281457969
 GameObject:
   m_ObjectHideFlags: 0
@@ -6549,6 +6679,7 @@ GameObject:
   - component: {fileID: 6735922101763533247}
   - component: {fileID: 1066001071537071928}
   - component: {fileID: 8384867769161211563}
+  - component: {fileID: 7360874298944100783}
   m_Layer: 0
   m_Name: "\u7B79\u7801"
   m_TagString: Untagged
@@ -6624,6 +6755,29 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   target: {fileID: 1066001071537071928}
   controller: {fileID: 5721578399716677517}
+--- !u!114 &7360874298944100783
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8175182961281457969}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5cdfb577e460a674e88ae65f5363d034, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  target: {fileID: 1066001071537071928}
+  materialTemplate: {fileID: 0}
+  noiseTexture: {fileID: 2800000, guid: 436e5407a678a6f49a0b3d54522de0d6, type: 3}
+  seed: 41
+  startVisible: 1
+  appeared:
+    m_PersistentCalls:
+      m_Calls: []
+  disappeared:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &8185925523843992134
 GameObject:
   m_ObjectHideFlags: 0

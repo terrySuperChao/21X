@@ -7,6 +7,9 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
     private bool nativePair;
     private bool hovering;
     private Vector2 normalPosition, hoverPosition;
+    private RawImage hoverLayer;
+    public bool IsHovering => hovering;
+    public event System.Action NativeHoverEntered;
     public Texture hoverTexture;
     public RawImage rawImage;
    
@@ -25,6 +28,7 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
         }
 
         if (this.hoverTexture != null) {
+            if (nativePair && !hovering) NativeHoverEntered?.Invoke();
             hovering = true;
             Show(hoverTexture, hoverPosition);
         }
@@ -48,9 +52,10 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
     }
 
     // 两张图的透明留边不同。仅调整子图，保持按钮及文字的布局不变。
-    public void SetNativePair(Texture normal, Texture hover, Vector2 normalOffset, Vector2 hoverOffset)
+    public void SetNativePair(Texture normal, Texture hover, Vector2 normalOffset, Vector2 hoverOffset, RawImage separateHover = null)
     {
         nativePair = true;
+        hoverLayer = separateHover;
         _normalTexture = normal;
         hoverTexture = hover;
         normalPosition = normalOffset;
@@ -60,10 +65,24 @@ public class HoverImage : MonoBehaviour, IPointerEnterHandler, IPointerExitHandl
 
     private void Show(Texture texture, Vector2 position)
     {
-        rawImage.texture = texture;
+        // 大厅的悬停图单独位于窗影上方，移出时原图沿用当前台灯光照。
+        if (hoverLayer)
+        {
+            hoverLayer.enabled = hovering;
+            rawImage.enabled = !hovering;
+        }
+        var image = hoverLayer && hovering ? hoverLayer : rawImage;
+        image.texture = texture;
         if (!nativePair) return;
-        rawImage.SetNativeSize();
-        rawImage.rectTransform.anchoredPosition = position;
+        image.SetNativeSize();
+        image.rectTransform.anchoredPosition = position;
+    }
+
+    private void OnDisable()
+    {
+        if (!nativePair || !hovering || !rawImage) return;
+        hovering = false;
+        Show(_normalTexture, normalPosition);
     }
 
     public void updateHover(Texture hoverTexture) {
