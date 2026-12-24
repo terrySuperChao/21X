@@ -25,6 +25,7 @@ public class LobbyView : MonoBehaviour, IBaseView
     {
         public Text label;
         public Text selectedLabel;
+        public Texture disabledTexture;
         [Tooltip("仅用于大厅页签展示，不写入角色解锁数据")]
         public bool disabled;
     }
@@ -59,7 +60,7 @@ public class LobbyView : MonoBehaviour, IBaseView
 
     public void init()
     {
-        this.controller.PlayEntrance();
+        this.controller.Initialize();
     }
 
     public void beforeShow()
@@ -90,16 +91,20 @@ public class LobbyView : MonoBehaviour, IBaseView
             var button = tabGameObject[i].GetComponentInChildren<Button>();
             var hover = button.GetComponent<HoverImage>();
             bool selected = i == index;
-            bool available = i < roles.Count && !look.disabled && !selected;
+            bool disabled = i >= roles.Count || look.disabled;
+            bool available = !disabled && !selected;
             button.interactable = available;
             hover.enabled = available;
             // 页签文字、选中签和命中框彼此独立。换签时清除上一次的悬停图。
             var image = hover.rawImage;
-            image.texture = selected ? tabSelectTextures[i] : tabNormalTextures[i];
+            image.texture = disabled ? look.disabledTexture : selected ? tabSelectTextures[i] : tabNormalTextures[i];
+            // 让移出时的恢复图跟随当前状态，避免旧悬停缓存覆盖选中或禁用图。
+            hover.updateHover(hover.hoverTexture);
             image.SetNativeSize();
             image.rectTransform.anchoredPosition = selected ? selectedTabOffset : Vector2.zero;
             var roleName = i < roles.Count ? roles[i].name : string.Empty;
             look.label.text = look.selectedLabel.text = roleName;
+            look.label.color = disabled ? (Color)new Color32(80, 75, 79, 255) : look.selectedLabel.color;
             look.label.gameObject.SetActive(!selected);
             look.selectedLabel.gameObject.SetActive(selected);
         }
@@ -193,41 +198,57 @@ public class LobbyView : MonoBehaviour, IBaseView
         }
     }
 
-    // Start is called before the first frame update
-    void Start()
-    {
+    // 离场只播放一次，黑场完成后再执行原来的返回或开局逻辑。
+    private System.Action _afterExit;
+    private bool _leaving;
 
+    private void playExit(System.Action onComplete)
+    {
+        if (_leaving || !isActiveAndEnabled) return;
+        _leaving = true;
+        if (!controller || !controller.isActiveAndEnabled || controller.Current == null)
+        {
+            onComplete();
+            return;
+        }
+        _afterExit = onComplete;
+        controller.ExitCompleted += completeExit;
+        controller.PlayExit();
     }
 
-    // Update is called once per frame
-    void Update()
+    private void completeExit()
     {
+        controller.ExitCompleted -= completeExit;
+        var action = _afterExit;
+        _afterExit = null;
+        action?.Invoke();
+    }
 
+    private void OnDisable()
+    {
+        if (controller) controller.ExitCompleted -= completeExit;
+        _afterExit = null;
+        _leaving = false;
     }
 
     public void onReturnClick() {
-        UIMgr.Instance.showView("EntryView");
+        playExit(() => UIMgr.Instance.showView("EntryView"));
     }
 
     public void onStartGameClick() {
+        if (_leaving || !isActiveAndEnabled) return;
         if (GameDataMgr.Instance.getGameState() == GameState.playing)
         {
             UIMgr.Instance.showAlert("AlertView", "开始新的一局游戏，已保存的内容将被清除，是否确认继续?",
-            () =>
-            {
-                this.gotoBarrierView();
-            },
-            () =>
-            {
-
-            });
+                () => playExit(gotoBarrierView), null);
         }
         else {
-            this.gotoBarrierView();
+            playExit(gotoBarrierView);
         }
     }
 
     public void onTabClick(int parameter) {
+        if (_leaving) return;
         this.switchTab(parameter);
     }
 
@@ -237,11 +258,13 @@ public class LobbyView : MonoBehaviour, IBaseView
     }
 
     public void onSwitchLight() {
+        if (_leaving) return;
         bool lampOn = this.controller.Current.lampOn;
         this.controller.SetLamp(!lampOn);
     }
 
     public void onHardClick(int index) {
+        if (_leaving) return;
         for (int i = 0; i < difficultyLabels.Length; i++)
             difficultyLabels[i].color = i == index ? Color.white : Color.black;
         this.selectOne(this.difficultySelections, index);

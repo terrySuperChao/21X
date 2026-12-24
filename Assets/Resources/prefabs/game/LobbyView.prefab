@@ -1052,7 +1052,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Texture: {fileID: 2800000, guid: 37c291628d24c431ba003e12c2439224, type: 3}
+  m_Texture: {fileID: 2800000, guid: 03b755f02ee2487c82d365185e98cb11, type: 3}
   m_UVRect:
     serializedVersion: 2
     x: 0
@@ -2554,7 +2554,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Texture: {fileID: 2800000, guid: 98581bea1ca494188b1a5da73010defe, type: 3}
+  m_Texture: {fileID: 2800000, guid: b15df1930f47486dab35077cf2c254b1, type: 3}
   m_UVRect:
     serializedVersion: 2
     x: 0
@@ -6333,8 +6333,8 @@ MonoBehaviour:
   - {fileID: 2800000, guid: d3d3c576726014d89b9324be09aa59cf, type: 3}
   - {fileID: 2800000, guid: e3d82361b81bd4c34bdbfa122606ba65, type: 3}
   - {fileID: 2800000, guid: 9eb86c99cf39e4f47bc30a5e34c228f8, type: 3}
-  - {fileID: 2800000, guid: 37c291628d24c431ba003e12c2439224, type: 3}
-  - {fileID: 2800000, guid: 98581bea1ca494188b1a5da73010defe, type: 3}
+  - {fileID: 2800000, guid: 34688da7226346a3a5ada747d6b3ce4f, type: 3}
+  - {fileID: 2800000, guid: 16a215c2dad24193ac0636b627e080fd, type: 3}
   tabSelectTextures:
   - {fileID: 2800000, guid: 57bf8285293e34450b10cd992acafb66, type: 3}
   - {fileID: 2800000, guid: fb3a721f4400e440fb08bd2f040895b4, type: 3}
@@ -6345,21 +6345,27 @@ MonoBehaviour:
   tabLooks:
   - label: {fileID: 8991083900295148890}
     selectedLabel: {fileID: 2594269242613074484}
+    disabledTexture: {fileID: 2800000, guid: e74c7292207844cab53ecf1212740a46, type: 3}
     disabled: 0
   - label: {fileID: 3402620052830427361}
     selectedLabel: {fileID: 902033411255676546}
+    disabledTexture: {fileID: 2800000, guid: 213e85cec2bf456d85ae5edc854fca5c, type: 3}
     disabled: 0
   - label: {fileID: 7809560125297962170}
     selectedLabel: {fileID: 4064538918504880570}
+    disabledTexture: {fileID: 2800000, guid: 1f221acccbf846289b5273a33db6de90, type: 3}
     disabled: 0
   - label: {fileID: 2997282591701538823}
     selectedLabel: {fileID: 8701190798910153624}
+    disabledTexture: {fileID: 2800000, guid: 97ffb439b2d84ae8be810633e2fb9c7a, type: 3}
     disabled: 0
   - label: {fileID: 210084819616834884}
     selectedLabel: {fileID: 3878277976535339579}
+    disabledTexture: {fileID: 2800000, guid: 03b755f02ee2487c82d365185e98cb11, type: 3}
     disabled: 1
   - label: {fileID: 970488202095543148}
     selectedLabel: {fileID: 7726778751425239701}
+    disabledTexture: {fileID: 2800000, guid: b15df1930f47486dab35077cf2c254b1, type: 3}
     disabled: 1
   selectedTabOffset: {x: 0, y: -20}
   mainSkillIcon: {fileID: 933709219703233691}
