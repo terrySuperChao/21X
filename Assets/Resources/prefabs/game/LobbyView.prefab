@@ -2579,6 +2579,7 @@ MonoBehaviour:
   lobby: {fileID: 5721578399716677517}
   palette: {fileID: 11400000, guid: eaafdb53d52a64f3787c53e2b01bb395, type: 2}
   motion: {fileID: 11400000, guid: 840b7cc0e3ba242c9b4de54486dbdd2b, type: 2}
+  lightingSource: {fileID: 4136078830883881686}
 --- !u!1 &3657202303073238086
 GameObject:
   m_ObjectHideFlags: 0

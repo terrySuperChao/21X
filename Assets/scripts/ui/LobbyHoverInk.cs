@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using Kind = LobbyHoverTarget.Kind;
 
-/// <summary>大厅同一时刻只显示一处悬停笔迹。使用 UI 默认材质，不参与射线检测。</summary>
+/// <summary>大厅同一时刻只显示一处悬停笔迹。开关两态都复用桌面光场，不参与射线检测。</summary>
 [DisallowMultipleComponent, RequireComponent(typeof(CanvasRenderer))]
 public sealed class LobbyHoverInk : MaskableGraphic
 {
@@ -12,8 +12,13 @@ public sealed class LobbyHoverInk : MaskableGraphic
     public MenuScribbleSettings palette;
     public HallMotionSettings motion;
 
-    readonly Vector2[] zigzag = new Vector2[6];
+    [Tooltip("只借用静态桌面物件的光场材质。不要绑定带显隐动画的筹码或工具。")]
+    public LobbySceneItem lightingSource;
+
+    readonly Vector2[] zigzag = new Vector2[7];
     readonly Vector2[] underline = new Vector2[4];
+    readonly Pen[] strokes = new Pen[6];
+    bool cyanFirst;
     System.Random random;
     LobbyHoverTarget target;
     bool lit, fading, selected;
@@ -28,6 +33,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
 
     protected override void OnDisable()
     {
+        material = null;
         target = null;
         base.OnDisable();
     }
@@ -38,6 +44,9 @@ public sealed class LobbyHoverInk : MaskableGraphic
         target = next;
         selected = next.ring && next.ring.IsSelected;
         lit = lobby.Current.lampOn;
+        // 光场在 Shader 内按笔迹本身的屏幕坐标取样。只读共享材质，保持原有主纹理。
+        material = next.kind == Kind.Lamp && lightingSource && lightingSource.target
+            ? lightingSource.target.material : null;
         if (next.kind == Kind.Lamp) PrepareZigzag();
         if (next.kind == Kind.Difficulty && !selected) PrepareUnderline();
         start = Time.unscaledTime;
@@ -53,6 +62,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
         if (immediate || owner.kind != Kind.PaperClip || motion.reducedMotion)
         {
             target = null;
+            material = null;
             SetVerticesDirty();
             return;
         }
@@ -91,15 +101,34 @@ public sealed class LobbyHoverInk : MaskableGraphic
 
     void PrepareZigzag()
     {
-        // 顶部和底部收短，中央两笔铺满。只在入区时抽取，来回折返保持清楚的间隔。
-        float slope = Range(.19f, .34f);
-        float step = Range(4.6f, 5.8f);
+        // 六笔一气折返。在左边或右边插入一笔逆向回扫，让笔迹交叉且留出呼吸。
         float side = random.Next(2) == 0 ? -1 : 1;
+        float tilt = Range(.04f, .23f);
+        cyanFirst = random.Next(2) == 0;
+        int cross = random.Next(1, 4);
         for (int i = 0; i < zigzag.Length; ++i)
         {
-            float x = side * (i == 0 || i == 5 ? Range(10, 16) : Range(18, 23));
-            zigzag[i] = new Vector2(x, (2.5f - i) * step + slope * x + Range(-.8f, .8f));
+            float reach = i == 0 ? Range(10, 18) : i == 6 ? Range(22, 29) : Range(15, 24);
+            float x = side * reach;
+            int row = i == cross ? i + 2 : i == cross + 2 ? i - 2 : i;
+            float y = (3 - row) * 4.5f + Range(-3.25f, 3.25f) + tilt * x;
+            if (i == 6) y = Range(-17, -14) + tilt * x;
+            zigzag[i] = new Vector2(x, y);
             side = -side;
+        }
+
+        // 每次入区决定哪一两笔略带手腕偏转，悬停途中不重新取样。
+        int first = random.Next(strokes.Length);
+        int second = random.Next(3) == 0 ? (first + 3) % strokes.Length : -1;
+        for (int i = 0; i < strokes.Length; ++i)
+        {
+            bool uneven = i == first || i == second;
+            float sign = random.Next(2) == 0 ? 1 : -1;
+            strokes[i] = new Pen {
+                bend = uneven ? sign * Range(1.1f, 2.2f) : Range(-.35f, .35f),
+                wobble = uneven ? -sign * Range(.52f, 1.18f) : Range(-.22f, .22f),
+                width = Range(3.05f, 4.3f)
+            };
         }
     }
 
@@ -134,21 +163,88 @@ public sealed class LobbyHoverInk : MaskableGraphic
     void DrawLamp(VertexHelper vh)
     {
         var button = (RectTransform)target.transform;
-        // 底图上的开关中心位于原 100×100 点击框中心右侧 9 px。
+        // 开关中心在命中框中心右侧 9 px，所有点都在原命中区域内。
         Vector2 center = Local(button, button.rect.center + new Vector2(9, 0));
-        for (int layer = lit ? 0 : 1; layer <= 1; ++layer)
+        if (!(center.sqrMagnitude < 1e10f)) return;
+        for (int i = 0; i < strokes.Length; ++i)
         {
-            var tint = !lit ? Color.white : layer == 0 ? palette.cyanInk : palette.violetInk;
-            Vector2 origin = center + (layer == 0 ? new Vector2(-1.3f, -1.65f) : Vector2.zero);
-            for (int i = 0; i < zigzag.Length - 1; ++i)
+            float end = Mathf.Clamp01(progress * strokes.Length - i);
+            if (end <= 0) break;
+            bool cyan = (i % 2 == 0) == cyanFirst;
+            Color tint = !lit ? Color.white : cyan ? palette.cyanInk : palette.violetInk;
+            DrawBrush(vh, center, i, end, tint);
+        }
+    }
+
+    struct Pen
+    {
+        public float bend, wobble, width;
+    }
+
+    // 在折返处压笔，最后一段沿行笔方向逐渐提锋。笔芯与抗锯齿边共用采样截面。
+    void DrawBrush(VertexHelper vh, Vector2 center, int index, float end, Color tint)
+    {
+        const int slices = 16;
+        bool last = index == strokes.Length - 1;
+        var pen = strokes[index];
+        Vector2 a = center + zigzag[index];
+        Vector2 delta = zigzag[index + 1] - zigzag[index];
+        Vector2 normal = new Vector2(-delta.y, delta.x).normalized;
+        for (int j = 0; j <= slices; ++j)
+        {
+            float t = Mathf.Min((float)j / slices, end);
+            float wave = Mathf.Sin(Mathf.PI * t);
+            float offset = wave * (pen.bend + pen.wobble * Mathf.Sin(3 * Mathf.PI * t));
+            var p = a + delta * t + normal * offset;
+            float width = Mathf.Lerp(3.9f, pen.width, wave) + .19f * Mathf.Sin(4 * Mathf.PI * t);
+            if (index == 0) width *= .13f + .87f * Mathf.SmoothStep(0, 1, t * 4);
+            if (last)
             {
-                float t = Mathf.Clamp01(progress * (zigzag.Length - 1) - i);
-                if (t <= 0) break;
-                Vector2 a = origin + zigzag[i];
-                Vector2 b = origin + Vector2.Lerp(zigzag[i], zigzag[i + 1], t);
-                float width = layer == 0 ? 2.3f : (i == 0 || i == 4 ? 3.1f : 3.8f);
-                Stroke(vh, a, b, width, tint);
+                float lift = Mathf.Clamp01((t - .39f) / .61f);
+                width *= (1 - lift) * (1 - .32f * lift);
+                p += normal * (lift * lift * pen.wobble);
             }
+            // 极细处只收覆盖率，不堆叠半透明圆头，避免末端变成一串亮点。
+            float r = Mathf.Max(.055f, (width - .9f) * .5f);
+            Color core = tint;
+            core.a = Mathf.Clamp01(width * 1.28f);
+            Color clear = tint;
+            clear.a = 0;
+            int first = vh.currentVertCount;
+            vh.AddVert(p - normal * (r + .9f), clear, Vector2.zero);
+            vh.AddVert(p - normal * r, core, Vector2.zero);
+            vh.AddVert(p + normal * r, core, Vector2.zero);
+            vh.AddVert(p + normal * (r + .9f), clear, Vector2.zero);
+            if (j > 0)
+            {
+                for (int v = first; v < first+3; ++v)
+                {
+                    vh.AddTriangle(v-4, v-3, v);
+                    vh.AddTriangle(v, v-3, v+1);
+                }
+            }
+            if (t >= end) break;
+        }
+        if (end >= 1 && !last) RoundTurn(vh, a + delta, tint);
+    }
+
+    static void RoundTurn(VertexHelper vh, Vector2 p, Color tint)
+    {
+        int first = vh.currentVertCount;
+        var clear = tint;
+        clear.a = 0;
+        vh.AddVert(p, tint, Vector2.zero);
+        for (int i = 0; i <= 10; ++i)
+        {
+            float angle = i * (2 * Mathf.PI / 10);
+            var normal = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            int v = vh.currentVertCount;
+            vh.AddVert(p + normal * 1.5f, tint, Vector2.zero);
+            vh.AddVert(p + normal * 2.4f, clear, Vector2.zero);
+            if (i == 0) continue;
+            vh.AddTriangle(first, v - 2, v);
+            vh.AddTriangle(v - 2, v - 1, v);
+            vh.AddTriangle(v, v - 1, v + 1);
         }
     }
 
