@@ -63,14 +63,18 @@ public class EntryView : MonoBehaviour,IBaseView
             return;
         }
 
-        // 在清焦点和黑场首帧之前复用视觉脚本的 OnDisable，立即清掉收笔、淡出和悬停。
+        PauseMenu();
+        transition.PlayExit(() => UIMgr.Instance.showView(pageName));
+        StartCoroutine(RecoverIfStillOpen());
+    }
+
+    private void PauseMenu()
+    {
+        // 收笔完成后，同一帧内清除悬停。整页跳转和退出游戏共用。
         // 不改变 Button 状态，也不打断符文和图鉴的置灰显示。
         GetComponentsInChildren(false, pausedMotions);
         pausedMotions.RemoveAll(motion => !motion.enabled || !motion.GetComponent<Button>().interactable);
         foreach (var motion in pausedMotions) motion.enabled = false;
-
-        transition.PlayExit(() => UIMgr.Instance.showView(pageName));
-        StartCoroutine(RecoverIfStillOpen());
     }
 
     private IEnumerator RecoverIfStillOpen()
@@ -117,10 +121,21 @@ public class EntryView : MonoBehaviour,IBaseView
     public void onQuitClick()
     {
         if (InputLocked) return;
+        PauseMenu();
+        if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;
 #else
         Application.Quit();
+        if (isActiveAndEnabled) StartCoroutine(ResumeIfQuitCancelled());
 #endif
+    }
+
+    private IEnumerator ResumeIfQuitCancelled()
+    {
+        // 正常退出在帧末结束。若外部监听否决退出，下一轮仍可操作，不重播入场。
+        yield return null;
+        yield return null;
+        ResumeMenu();
     }
 }
