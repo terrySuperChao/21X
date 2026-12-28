@@ -15,6 +15,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
     [Tooltip("只借用静态桌面物件的光场材质。不要绑定带显隐动画的筹码或工具。")]
     public LobbySceneItem lightingSource;
 
+    const float GlintDuration = .36f;
     readonly Vector2[] zigzag = new Vector2[7];
     readonly Vector2[] underline = new Vector2[4];
     readonly Pen[] strokes = new Pen[6];
@@ -22,7 +23,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
     System.Random random;
     LobbyHoverTarget target;
     bool lit, fading, selected;
-    float start, progress, opacity;
+    float start, progress, opacity, sweepInterval;
 
     protected override void Awake()
     {
@@ -50,6 +51,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
         if (next.kind == Kind.Lamp) PrepareZigzag();
         if (next.kind == Kind.Difficulty && !selected) PrepareUnderline();
         start = Time.unscaledTime;
+        if (next.kind == Kind.PaperClip) sweepInterval = Range(3, 6);
         progress = motion.reducedMotion ? 1f : 0f;
         opacity = 1;
         fading = false;
@@ -59,7 +61,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
     internal void Hide(LobbyHoverTarget owner, bool immediate)
     {
         if (owner != target) return;
-        if (immediate || owner.kind != Kind.PaperClip || motion.reducedMotion)
+        if (immediate || owner.kind != Kind.PaperClip || progress >= 1 || motion.reducedMotion)
         {
             target = null;
             material = null;
@@ -87,12 +89,31 @@ public sealed class LobbyHoverInk : MaskableGraphic
             opacity = Mathf.Clamp01(1 - elapsed / .08f);
             if (opacity <= 0) target = null;
         }
+        else if (target.kind == Kind.PaperClip)
+        {
+            // 从本次起笔算到下次起笔，间歇期清空网格，不重复重建或补播。
+            if (motion.reducedMotion)
+            {
+                if (progress >= 1) return;
+                progress = 1;
+            }
+            else if (elapsed >= sweepInterval)
+            {
+                start = Time.unscaledTime;
+                sweepInterval = Range(3, 6);
+                progress = 0;
+            }
+            else
+            {
+                if (progress >= 1) return;
+                progress = Mathf.Clamp01(elapsed / GlintDuration);
+            }
+        }
         else
         {
             if (selected && target.ring.IsPlaying) return;
             if (progress >= 1) return;
-            float duration = target.kind == Kind.PaperClip ? .36f : .12f;
-            progress = motion.reducedMotion ? 1 : Mathf.Clamp01(elapsed / duration);
+            progress = motion.reducedMotion ? 1 : Mathf.Clamp01(elapsed / .12f);
         }
         SetVerticesDirty();
     }
@@ -154,7 +175,9 @@ public sealed class LobbyHoverInk : MaskableGraphic
         switch (target.kind)
         {
             case Kind.Lamp: DrawLamp(vh); break;
-            case Kind.PaperClip: LobbyClipGlint.Draw(vh, rectTransform, target, lit, progress, opacity); break;
+            case Kind.PaperClip:
+                if (progress < 1) LobbyClipGlint.Draw(vh, rectTransform, target, lit, progress, opacity);
+                break;
             case Kind.Difficulty: DrawDifficulty(vh); break;
         }
     }
