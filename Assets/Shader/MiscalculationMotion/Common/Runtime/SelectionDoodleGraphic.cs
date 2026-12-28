@@ -48,6 +48,12 @@ namespace Miscalculation.Motion.Common
         public float Progress {get;private set;}
         public int LastQuadCount {get;private set;}
         public Vector2 LastFittedSize {get;private set;}
+        // 悬停亮边直接沿用最后绘制的箭头坐标，不另外估算角度或圈选范围。
+        public bool TryGetArrowHead(out Vector2 left, out Vector2 tip, out Vector2 right)
+        {
+            left=arrowPoints[4];tip=arrowPoints[5];right=arrowPoints[6];
+            return showArrow && IsSelected && Progress>=1 && LastQuadCount>0;
+        }
         public const int MaxQuadCount=(CircleSegments+ArrowSegments)*3;
 
         Vector2 lastCenter,lastSize;

@@ -10,6 +10,7 @@ public class UIMgr : Singleton<UIMgr>
     private GameObject _view = null;
     private GameObject _alert = null;
     private GameObject _tip = null;
+    internal bool HasAlert => _alert && _alert.transform.childCount > 0;
     private List<IViewInfo> _viewInfos = null;
     private Dictionary<string,GameObject> _mapViews = new Dictionary<string, GameObject>();
     private sealed class ViewPreload

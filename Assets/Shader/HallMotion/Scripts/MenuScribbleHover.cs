@@ -352,7 +352,7 @@ namespace Miscalculation.HallMotion
         private bool PendingNavigation => confirming && onConfirmVisualCompleted != null
             && onConfirmVisualCompleted.GetPersistentEventCount() > 0;
 
-        private bool CanBeginInteraction => previousInteractable && !confirming
+        private bool CanBeginInteraction => isActiveAndEnabled && previousInteractable && !confirming
             && button != null && button.isActiveAndEnabled && button.IsInteractable()
             && (current == null || !current.PendingNavigation);
 
@@ -384,7 +384,7 @@ namespace Miscalculation.HallMotion
         {
             pointerInside = false;
             // uGUI 也会向禁用按钮派发移出事件。普通回位动画会把置灰文字恢复为全亮。
-            if (!previousInteractable) return;
+            if (!isActiveAndEnabled || !previousInteractable) return;
             if (!confirming) AnimatePress(false);
             if (selectedByPointer && EventSystem.current != null && EventSystem.current.currentSelectedGameObject == gameObject)
             {
@@ -410,7 +410,7 @@ namespace Miscalculation.HallMotion
             pressedPointerId = null;
             focused = false;
             selectedByPointer = false;
-            if (previousInteractable && !pointerInside && !confirming)
+            if (isActiveAndEnabled && previousInteractable && !pointerInside && !confirming)
             {
                 Deactivate();
             }
@@ -428,7 +428,7 @@ namespace Miscalculation.HallMotion
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            if (!previousInteractable || confirming || eventData.button != PointerEventData.InputButton.Left) return;
+            if (!isActiveAndEnabled || !previousInteractable || confirming || eventData.button != PointerEventData.InputButton.Left) return;
             AnimatePress(false);
             StartCoroutine(RestorePaletteIfClickDidNotArrive());
         }
@@ -468,7 +468,7 @@ namespace Miscalculation.HallMotion
 
         public void Activate()
         {
-            if (!previousInteractable || scribble == null)
+            if (!isActiveAndEnabled || !previousInteractable || scribble == null)
             {
                 return;
             }

@@ -22,16 +22,18 @@ public class HoverSecondSkill : MonoBehaviour, IPointerEnterHandler, IPointerExi
         if (this.secondSkillPop != null && this._skill != null)
         {   
             this.secondSkillPop.SetActive(true);
-            this.secondSkillName.GetComponent<Text>().text = this._skill.name;
+            var title = secondSkillName.GetComponent<Text>();
+            title.text = _skill.name;
             var body = secondSkillDesc.GetComponent<Text>();
             body.text = (_skill.desc ?? string.Empty).Replace("，", "，\n");
 
-            // 笔刷两侧有透明缺口，按正文锚点预留同比例的边距。固定字号，超宽后向上扩展。
+            // 九宫格只延展中段。左右边距由预制体固定，沿用原来的正文换行宽度。
             var panel = (RectTransform)secondSkillPop.transform;
             var rect = body.rectTransform;
-            float textFraction = Mathf.Max(.01f, rect.anchorMax.x - rect.anchorMin.x);
             var minimum = tipAnchor.rect.size;
-            float width = Mathf.Clamp(Mathf.Ceil((body.preferredWidth + 2 - rect.sizeDelta.x) / textFraction), minimum.x, 620);
+            const float maxTextWidth = 396.8f; // 原 620 px 底刷的 64%
+            float content = Mathf.Min(maxTextWidth, Mathf.Max(title.preferredWidth, body.preferredWidth) + 2);
+            float width = Mathf.Max(minimum.x, Mathf.Ceil(content - rect.sizeDelta.x));
             panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
             float height = Mathf.Max(minimum.y, Mathf.Ceil(body.preferredHeight) - rect.sizeDelta.y);
             panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, height);
