@@ -94,6 +94,7 @@
     <Compile Include="Assets/scripts/logic/modules/pokerPile/BarrierPokerPile.cs" />
     <Compile Include="Assets/scripts/logic/modules/pokerPile/PokerPileMgr.cs" />
     <Compile Include="Assets/TextMesh Pro/Examples &amp; Extras/Scripts/TMP_TextSelector_A.cs" />
+    <Compile Include="Assets/scripts/ui/LobbyStartPrompt.cs" />
     <Compile Include="Assets/scripts/logic/modules/game/LangMgr.cs" />
     <Compile Include="Assets/scripts/ui/ShopView.cs" />
     <Compile Include="Assets/TextMesh Pro/Examples &amp; Extras/Scripts/Benchmark01_UGUI.cs" />
@@ -114,8 +115,10 @@
     <Compile Include="Assets/scripts/ui/LobbyDifficultyShadow.cs" />
     <Compile Include="Assets/scripts/logic/modules/card/advancedEffectHandle/AdvancedEffect3901.cs" />
     <Compile Include="Assets/scripts/logic/modules/card/mgr/GameCardMgr.cs" />
+    <Compile Include="Assets/scripts/ui/LobbyHoverTarget.cs" />
     <Compile Include="Assets/scripts/ui/PlayerAsset.cs" />
     <Compile Include="Assets/scripts/logic/modules/card/triggerHandle/TriggerEffect1002.cs" />
+    <Compile Include="Assets/scripts/ui/LobbyHoverInk.cs" />
     <Compile Include="Assets/scripts/logic/modules/card/instance/BaseEffectDataObject.cs" />
     <Compile Include="Assets/TextMesh Pro/Examples &amp; Extras/Scripts/TMP_DigitValidator.cs" />
     <Compile Include="Assets/TextMesh Pro/Examples &amp; Extras/Scripts/TMP_FrameRateCounter.cs" />
@@ -169,6 +172,7 @@
     <Compile Include="Assets/scripts/logic/modules/game/ShopDataMgr.cs" />
     <Compile Include="Assets/scripts/logic/modules/card/interface/IBaseEffectHandle.cs" />
     <Compile Include="Assets/scripts/logic/modules/flow/CardFlow.cs" />
+    <Compile Include="Assets/scripts/ui/LobbyClipGlint.cs" />
     <Compile Include="Assets/scripts/logic/modules/game/GameMessagePara.cs" />
     <Compile Include="Assets/scripts/logic/modules/pokerPile/HandPokerMgr.cs" />
     <Compile Include="Assets/scripts/logic/modules/settle/AttackSettle.cs" />
@@ -241,6 +245,7 @@
     <Compile Include="Assets/scripts/logic/modules/config/ConfigMgr.cs" />
     <Compile Include="Assets/scripts/logic/modules/card/interface/IBaseEffectHandlePara.cs" />
     <Compile Include="Assets/scripts/logic/modules/settle/suit/ISuitSettle.cs" />
+    <Compile Include="Assets/scripts/ui/LobbyStartCyan.cs" />
     <Compile Include="Assets/TextMesh Pro/Examples &amp; Extras/Scripts/TextConsoleSimulator.cs" />
     <Compile Include="Assets/scripts/ui/RelaxView.cs" />
     <Compile Include="Assets/TextMesh Pro/Examples &amp; Extras/Scripts/TeleType.cs" />
