@@ -16,7 +16,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
     public LobbySceneItem lightingSource;
 
     const int Legs = 3;
-    const float GlintDuration = .36f;
+    const float GlintDuration = .6f;
     readonly Vector2[] zigzag = new Vector2[2 * (Legs + 1)];
     readonly Vector2[] underline = new Vector2[4];
     readonly Pen[] strokes = new Pen[2 * Legs];
