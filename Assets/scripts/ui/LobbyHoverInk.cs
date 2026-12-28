@@ -12,14 +12,8 @@ public sealed class LobbyHoverInk : MaskableGraphic
     public MenuScribbleSettings palette;
     public HallMotionSettings motion;
 
-    // 153×174 选中签原图中回形针的外沿，坐标自左上角起。
-    static readonly Vector2[] Clip = {
-        new Vector2(19.5f,95.5f), new Vector2(26,101.5f), new Vector2(34,107.5f),
-        new Vector2(40.5f,111.5f), new Vector2(49.5f,117.5f), new Vector2(57,122.5f),
-        new Vector2(64,127.5f), new Vector2(69,129.5f), new Vector2(73,129.5f),
-        new Vector2(77,127.5f), new Vector2(80,124.5f)
-    };
     readonly Vector2[] zigzag = new Vector2[6];
+    readonly Vector2[] underline = new Vector2[4];
     System.Random random;
     LobbyHoverTarget target;
     bool lit, fading, selected;
@@ -45,6 +39,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
         selected = next.ring && next.ring.IsSelected;
         lit = lobby.Current.lampOn;
         if (next.kind == Kind.Lamp) PrepareZigzag();
+        if (next.kind == Kind.Difficulty && !selected) PrepareUnderline();
         start = Time.unscaledTime;
         progress = motion.reducedMotion ? 1f : 0f;
         opacity = 1;
@@ -86,7 +81,8 @@ public sealed class LobbyHoverInk : MaskableGraphic
         {
             if (selected && target.ring.IsPlaying) return;
             if (progress >= 1) return;
-            progress = motion.reducedMotion ? 1 : Mathf.Clamp01(elapsed / .12f);
+            float duration = target.kind == Kind.PaperClip ? .36f : .12f;
+            progress = motion.reducedMotion ? 1 : Mathf.Clamp01(elapsed / duration);
         }
         SetVerticesDirty();
     }
@@ -107,6 +103,20 @@ public sealed class LobbyHoverInk : MaskableGraphic
         }
     }
 
+    void PrepareUnderline()
+    {
+        // 横坐标为文字框宽度的比例，纵坐标为距底边的像素数。入区时一次取样。
+        float half = Range(.40f, .45f);
+        float x = Range(-.028f, .028f);
+        float y = Range(.1f, 1.5f);
+        float slope = Range(-1.3f, 1.3f);
+        float bow = Range(-1.15f, 1.65f);
+        underline[0] = new Vector2(x - half, y - slope);
+        underline[1] = new Vector2(x - Range(.10f,.20f), y + bow - .33f * slope);
+        underline[2] = new Vector2(x + Range(.10f,.20f), y + bow + .33f * slope + Range(-.65f,.65f));
+        underline[3] = new Vector2(x + half, y + slope);
+    }
+
     protected override void OnPopulateMesh(VertexHelper vh)
     {
         vh.Clear();
@@ -114,7 +124,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
         switch (target.kind)
         {
             case Kind.Lamp: DrawLamp(vh); break;
-            case Kind.PaperClip: DrawClip(vh); break;
+            case Kind.PaperClip: LobbyClipGlint.Draw(vh, rectTransform, target, lit, progress, opacity); break;
             case Kind.Difficulty: DrawDifficulty(vh); break;
         }
     }
@@ -142,22 +152,6 @@ public sealed class LobbyHoverInk : MaskableGraphic
         }
     }
 
-    void DrawClip(VertexHelper vh)
-    {
-        var paper = target.paper;
-        var corner = new Vector2(paper.rect.xMin, paper.rect.yMax + target.clipOffsetY);
-        Color metal = lit ? new Color32(255, 243, 196, 255) : new Color32(183, 252, 255, 255);
-        // 一道窄反光顺着黑色金属边缘扫过，停留时只保留细亮边。
-        for (int i = 0; i < Clip.Length - 1; ++i)
-        {
-            Vector2 a = corner + new Vector2(Clip[i].x, -Clip[i].y);
-            Vector2 b = corner + new Vector2(Clip[i+1].x, -Clip[i+1].y);
-            float shine = Mathf.Clamp01(1 - Mathf.Abs(i - (progress * 13 - 1.5f)) * .55f);
-            metal.a = opacity * (.38f + .62f * shine);
-            Stroke(vh, Local(paper, a), Local(paper, b), 1.15f + shine, metal);
-        }
-    }
-
     void DrawDifficulty(VertexHelper vh)
     {
         var ring = target.ring;
@@ -165,29 +159,40 @@ public sealed class LobbyHoverInk : MaskableGraphic
         if (selected)
         {
             if (!ring.TryGetArrowHead(out var a, out var tip, out var b)) return;
-            red.a = .86f * progress;
+            // 沿用原来的箭头转角。两翼提亮为朱红，尖端带一小段暖高光。
+            var left = Local(ring.rectTransform, a);
             var apex = Local(ring.rectTransform, tip);
-            Stroke(vh, Local(ring.rectTransform, a), apex, 2.4f, red);
-            Stroke(vh, apex, Local(ring.rectTransform, b), 2.4f, red);
+            var right = Local(ring.rectTransform, b);
+            Color edge = lit ? new Color32(246,54,36,255) : new Color32(247,87,70,255);
+            Color core = new Color32(255,174,108,255);
+            edge.a = core.a = progress;
+            Stroke(vh, left, apex, 3.85f, edge);
+            Stroke(vh, apex, right, 3.85f, edge);
+            Stroke(vh, Vector2.Lerp(left, apex, .56f), apex, 1.85f, core);
+            Stroke(vh, apex, Vector2.Lerp(right, apex, .56f), 1.85f, core);
             return;
         }
 
         var label = ring.fitTarget;
-        float half = label.rect.width * .43f;
-        var left = new Vector2(label.rect.center.x - half, label.rect.yMin + 1);
-        var mid = left + new Vector2(half, 1.3f);
-        var right = left + new Vector2(2 * half, -.5f);
+        var rect = label.rect;
         red.a = .88f;
-        Stroke(vh, Local(label, left), Local(label, Vector2.Lerp(left, mid, progress * 2)), 2.6f, red);
-        if (progress > .5f)
-            Stroke(vh, Local(label, mid), Local(label, Vector2.Lerp(mid, right, progress * 2 - 1)), 2.1f, red);
+        Vector2 start = new Vector2(rect.center.x, rect.yMin);
+        for (int i = 0; i < underline.Length - 1; ++i)
+        {
+            float t = Mathf.Clamp01(progress * 3 - i);
+            if (t <= 0) break;
+            var p = underline[i];
+            var q = Vector2.Lerp(p, underline[i+1], t);
+            Stroke(vh, Local(label, start + new Vector2(p.x * rect.width, p.y)),
+                Local(label, start + new Vector2(q.x * rect.width, q.y)), 2.65f - .3f * i, red);
+        }
     }
 
     // 每段 8 个条带顶点，两端用小半圆连接。边缘 1 px 羽化，无贴图、无逐帧临时数组。
     static void Stroke(VertexHelper vh, Vector2 a, Vector2 b, float width, Color ink)
     {
         Vector2 delta = b - a;
-        if (delta.sqrMagnitude < .001f) return;
+        if (!(a.sqrMagnitude < 1e10f && b.sqrMagnitude < 1e10f && delta.sqrMagnitude >= .001f)) return;
         Vector2 dir = delta.normalized;
         Vector2 normal = new Vector2(-dir.y, dir.x);
         float r = .5f * (width - 1);
