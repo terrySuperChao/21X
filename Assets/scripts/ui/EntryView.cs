@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections;
+using System.Collections.Generic;
 using Miscalculation.HallMotion;
 using UnityEngine;
 using UnityEngine.UI;
@@ -10,7 +12,8 @@ public class EntryView : MonoBehaviour,IBaseView
     public GameObject continueGame;
     [SerializeField] private MenuScribbleHover newGameMotion;
     [SerializeField] private ViewBlackTransition transition;
-    private bool InputLocked => !isActiveAndEnabled || (transition && transition.Transitioning);
+    private readonly List<MenuScribbleHover> pausedMotions = new List<MenuScribbleHover>();
+    private bool InputLocked => !isActiveAndEnabled || pausedMotions.Count > 0 || (transition && transition.Transitioning);
 
     public void init()
     {
@@ -60,7 +63,35 @@ public class EntryView : MonoBehaviour,IBaseView
             return;
         }
 
+        // 在清焦点和黑场首帧之前复用视觉脚本的 OnDisable，立即清掉收笔、淡出和悬停。
+        // 不改变 Button 状态，也不打断符文和图鉴的置灰显示。
+        GetComponentsInChildren(false, pausedMotions);
+        pausedMotions.RemoveAll(motion => !motion.enabled || !motion.GetComponent<Button>().interactable);
+        foreach (var motion in pausedMotions) motion.enabled = false;
+
         transition.PlayExit(() => UIMgr.Instance.showView(pageName));
+        StartCoroutine(RecoverIfStillOpen());
+    }
+
+    private IEnumerator RecoverIfStillOpen()
+    {
+        while (transition && transition.Transitioning) yield return null;
+        // 成功切页时旧菜单在帧末销毁。仍存活说明切页失败或过渡被取消。
+        yield return null;
+        if (transition) transition.PlayEntrance();
+        ResumeMenu();
+    }
+
+    private void OnEnable()
+    {
+        if (!transition || !transition.Transitioning) ResumeMenu();
+    }
+
+    private void ResumeMenu()
+    {
+        foreach (var motion in pausedMotions)
+            if (motion) motion.enabled = true;
+        pausedMotions.Clear();
     }
 
     public void onRuneClick() {
