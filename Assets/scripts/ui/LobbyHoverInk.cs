@@ -15,10 +15,11 @@ public sealed class LobbyHoverInk : MaskableGraphic
     [Tooltip("只借用静态桌面物件的光场材质。不要绑定带显隐动画的筹码或工具。")]
     public LobbySceneItem lightingSource;
 
+    const int Legs = 3;
     const float GlintDuration = .36f;
-    readonly Vector2[] zigzag = new Vector2[7];
+    readonly Vector2[] zigzag = new Vector2[2 * (Legs + 1)];
     readonly Vector2[] underline = new Vector2[4];
-    readonly Pen[] strokes = new Pen[6];
+    readonly Pen[] strokes = new Pen[2 * Legs];
     bool cyanFirst;
     System.Random random;
     LobbyHoverTarget target;
@@ -122,20 +123,25 @@ public sealed class LobbyHoverInk : MaskableGraphic
 
     void PrepareZigzag()
     {
-        // 六笔一气折返。在左边或右边插入一笔逆向回扫，让笔迹交叉且留出呼吸。
-        float side = random.Next(2) == 0 ? -1 : 1;
-        float tilt = Range(.04f, .23f);
+        // 两笔各自起落、各自折返。让中间区域交叠，转角始终只用这一笔的颜色。
         cyanFirst = random.Next(2) == 0;
-        int cross = random.Next(1, 4);
-        for (int i = 0; i < zigzag.Length; ++i)
+        float tilt = Range(.05f, .21f);
+        float side = random.Next(2) == 0 ? -1 : 1;
+        for (int stroke = 0; stroke < 2; ++stroke)
         {
-            float reach = i == 0 ? Range(10, 18) : i == 6 ? Range(20, 26) : Range(15, 24);
-            float x = side * reach;
-            int row = i == cross ? i + 2 : i == cross + 2 ? i - 2 : i;
-            float y = (3 - row) * 4.5f + Range(-3.25f, 3.25f) + tilt * x;
-            if (i == 6) y = Range(-17, -14) + tilt * x;
-            zigzag[i] = new Vector2(x, y);
-            side = -side;
+            if (stroke == 1 && random.Next(2) == 0) side = -side;
+            float slope = tilt + Range(-.08f, .08f);
+            float top = stroke == 0 ? 15 : 5;
+            float drift = Range(-2, 2);
+            int offset = stroke * (Legs + 1);
+            for (int i = 0; i <= Legs; ++i)
+            {
+                float reach = i == 0 ? Range(11, 18) : i == Legs ? Range(20, 26) : Range(16, 23);
+                float x = side * reach;
+                float y = top - 6.7f * i + Range(-2.8f, 2.8f) + slope * x;
+                zigzag[offset + i] = new Vector2(x + drift, y);
+                side = -side;
+            }
         }
 
         // 每次入区决定哪一两笔略带手腕偏转，悬停途中不重新取样。
@@ -190,13 +196,16 @@ public sealed class LobbyHoverInk : MaskableGraphic
         // 开关中心在命中框中心右侧 9 px，所有点都在原命中区域内。
         Vector2 center = Local(button, button.rect.center + new Vector2(9, 0));
         if (!(center.sqrMagnitude < 1e10f)) return;
-        for (int i = 0; i < strokes.Length; ++i)
+        for (int stroke = 0; stroke < 2; ++stroke)
         {
-            float end = Mathf.Clamp01(progress * strokes.Length - i);
-            if (end <= 0) break;
-            bool cyan = (i % 2 == 0) == cyanFirst;
+            bool cyan = (stroke == 0) == cyanFirst;
             Color tint = !lit ? Color.white : cyan ? palette.cyanInk : palette.violetInk;
-            DrawBrush(vh, center, i, end, tint);
+            for (int i = 0; i < Legs; ++i)
+            {
+                float end = Mathf.Clamp01(progress * Legs - i);
+                if (end <= 0) break;
+                DrawBrush(vh, center, stroke * Legs + i, end, tint);
+            }
         }
     }
 
@@ -209,10 +218,12 @@ public sealed class LobbyHoverInk : MaskableGraphic
     void DrawBrush(VertexHelper vh, Vector2 center, int index, float end, Color tint)
     {
         const int slices = 16;
-        bool last = index == strokes.Length - 1;
+        int leg = index % Legs;
+        bool last = leg == Legs - 1;
         var pen = strokes[index];
-        Vector2 a = center + zigzag[index];
-        Vector2 delta = zigzag[index + 1] - zigzag[index];
+        int point = index + index / Legs;
+        Vector2 a = center + zigzag[point];
+        Vector2 delta = zigzag[point + 1] - zigzag[point];
         Vector2 normal = new Vector2(-delta.y, delta.x).normalized;
         for (int j = 0; j <= slices; ++j)
         {
@@ -221,7 +232,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
             float offset = wave * (pen.bend + pen.wobble * Mathf.Sin(3 * Mathf.PI * t));
             var p = a + delta * t + normal * offset;
             float width = Mathf.Lerp(3.9f, pen.width, wave) + .19f * Mathf.Sin(4 * Mathf.PI * t);
-            if (index == 0) width *= .13f + .87f * Mathf.SmoothStep(0, 1, t * 4);
+            if (leg == 0) width *= .13f + .87f * Mathf.SmoothStep(0, 1, t * 4);
             if (last)
             {
                 // 末笔较晚提起，收至约 1.3 px 后用短圆端结束，避免留下过长的尖刺。
@@ -248,7 +259,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
                     vh.AddTriangle(v, v-3, v+1);
                 }
             }
-            if (last && j == slices) RoundTurn(vh, p, tint, .2f);
+            if (last && t >= 1) RoundTurn(vh, p, tint, .2f);
             if (t >= end) break;
         }
         if (end >= 1 && !last) RoundTurn(vh, a + delta, tint);
