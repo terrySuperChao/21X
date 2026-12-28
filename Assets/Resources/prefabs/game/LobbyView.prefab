@@ -1532,6 +1532,7 @@ GameObject:
   - component: {fileID: 1122556160424381305}
   - component: {fileID: 2167198124832509389}
   - component: {fileID: 6176940091821525439}
+  - component: {fileID: 2038204017008928001}
   m_Layer: 0
   m_Name: startBtn
   m_TagString: Untagged
@@ -1539,6 +1540,24 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &2038204017008928001
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2417292685252621565}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b703adcd54994936a13b82b28d6b3f58, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  timing: {fileID: 11400000, guid: a93e777cec40e44f8b375e4dfdf9b890, type: 2}
+  motion: {fileID: 11400000, guid: 840b7cc0e3ba242c9b4de54486dbdd2b, type: 2}
+  lobby: {fileID: 5721578399716677517}
+  label: {fileID: 7885906348272566148}
+  magenta: {fileID: 5091924813976623017}
+  cyan: {fileID: 2204319174266710919}
 --- !u!224 &5438867508620740506
 RectTransform:
   m_ObjectHideFlags: 0
