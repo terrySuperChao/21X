@@ -12,10 +12,10 @@ public sealed class LobbyStartPrompt : MonoBehaviour
     [SerializeField] MenuInteractionSettings timing;
     [SerializeField] HallMotionSettings motion;
     [SerializeField] LobbyController lobby;
-    [Header("开始游戏文字及原有两层投影")]
+    [Header("开始游戏文字及青紫套印")]
     [SerializeField] Text label;
     [SerializeField] Shadow magenta;
-    [SerializeField] Shadow cyan;
+    [SerializeField] LobbyStartCyan cyan;
 
     Button button;
     HoverImage hover;
@@ -77,9 +77,7 @@ public sealed class LobbyStartPrompt : MonoBehaviour
         Vector2 axis = label.rectTransform.localRotation * Vector3.right;
         label.rectTransform.anchoredPosition = origin - axis * pulse;
         magenta.effectDistance = purpleOffset - Vector2.right * shift;
-        // uGUI 后一层 Shadow 同时复制正文和前一层影子，补回前一层向左收掉的宽度。
-        float compensation = Mathf.Max(0, purpleOffset.x) - Mathf.Max(0, purpleOffset.x - shift);
-        cyan.effectDistance = cyanOffset + Vector2.right * (shift + compensation);
+        cyan.effectDistance = cyanOffset + Vector2.right * shift;
     }
 
     void OnDisable() => Restore();
