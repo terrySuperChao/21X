@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using Miscalculation.Motion.Card;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -36,6 +38,10 @@ namespace Miscalculation.BattleUI.Validation
         Action externalHitHandler, externalStopHandler;
         Func<int> playerCountSource;
         int playerBoundCount = -1;
+        // 外部发牌动画串行队列：DEALPOKER 消息按 0.6s 节流，但动画时长可能更长，
+        // 逐张排队保证落点与牌位顺序严格对应，结算清台时一并清空。
+        readonly Queue<Func<IEnumerator>> dealQueue = new Queue<Func<IEnumerator>>();
+        bool dealSequenceRunning;
         // 右上角“详情”按钮（prefab 里只有 RectTransform + TMP 文字，没有可点击组件）：
         // 运行时补透明点击层 + Button，点击后通过外部注入的回调弹 PopView。
         Action detailsClickHandler;
@@ -184,11 +190,32 @@ namespace Miscalculation.BattleUI.Validation
                 if (slot.target) slot.target.anchoredPosition = slot.homeAnchored;
         }
 
+        void ResetDealQueue()
+        {
+            dealQueue.Clear();
+            dealSequenceRunning = false;
+        }
+
+        void EnqueueDeal(Func<IEnumerator> routine)
+        {
+            dealQueue.Enqueue(routine);
+            if (!dealSequenceRunning) StartCoroutine(DrainDealQueue());
+        }
+
+        IEnumerator DrainDealQueue()
+        {
+            dealSequenceRunning = true;
+            while (dealQueue.Count > 0)
+                yield return StartCoroutine(dealQueue.Dequeue()());
+            dealSequenceRunning = false;
+        }
+
         public void SetPreview(bool showReference)
         {
             RestoreDraggedCard();
             ClearStatDeltas();
             StopAllCoroutines();
+            ResetDealQueue();
             comparison = showReference;
             confirm.gameObject.SetActive(false);
             playerActive = true;
@@ -204,8 +231,9 @@ namespace Miscalculation.BattleUI.Validation
             for (int index = 0; index < 6; index++)
             {
                 var ownCard = player[index];
-                ResetSlot(ownCard, !showReference && ownCard.liveArtwork?.root ? ownCard.liveArtwork : ownCard.artwork,
-                    true, showReference || index < 2);
+                // 实战与参考样张统一使用同一套牌面：liveArtwork 仅前 4 个牌位有绑定，
+                // 与 artwork（其余牌位 / 敌方）混用会在桌面出现两种不同风格的牌。
+                ResetSlot(ownCard, ownCard.artwork, true, showReference || index < 2);
                 var opposingCard = opponent[index];
                 if (boundOpponent) ResetSlot(opposingCard, opposingCard.artwork, false, false);
                 else ResetSlot(opposingCard, opposingCard.artwork, showReference || index == 0, showReference || index < 2);
@@ -766,12 +794,18 @@ namespace Miscalculation.BattleUI.Validation
         /// <summary>外部流程：新一局清台（GAMECLEAR 后真实手牌已清空，界面隐藏全部牌、点数归零）。</summary>
         public void DriveRoundClear()
         {
-            settled = dealing = false;
+            // 停掉上一局尚未播完的发牌动画，避免与新一局的发牌叠加造成乱发牌。
+            StopAllCoroutines();
+            ResetDealQueue();
+            settled = dealing = confirmed = false;
             dealt = 0;
             playerStopped = false;
             npcDealt = 0;
+            npcTurnRoutine = null;
             opponentBoundCount = -1;
             playerBoundCount = -1;
+            playerActive = true;
+            ApplyResourcePalette();
             DriveSetButtons(false);
             RefreshOpponent();
             RefreshPlayer();
@@ -793,13 +827,13 @@ namespace Miscalculation.BattleUI.Validation
             if (comparison || playerCountSource == null) return;
             int count = Mathf.Clamp(playerCountSource(), 1, player.Length);
             int index = count - 1;
-            dealing = true;
             LayoutHand(player, count);
-            StartCoroutine(DealExternalPlayerCard(player[index], index, point));
+            EnqueueDeal(() => DealExternalPlayerCard(player[index], index, point));
         }
 
         IEnumerator DealExternalPlayerCard(CardSlot slot, int slotIndex, int point)
         {
+            dealing = true;
             yield return PlayCard(slot, slotIndex);
             dealt++;
             if (points != point) SetPoints(point, true);
@@ -814,9 +848,100 @@ namespace Miscalculation.BattleUI.Validation
             if (comparison || !OpponentBound) return;
             int count = Mathf.Clamp(opponentCountSource(), 1, opponent.Length);
             int index = count - 1;
+            bool isBack = opponentIsBackSource(index);
             LayoutOpponent(count);
             opponentBoundCount = count;
-            StartCoroutine(PlayOpponentCard(opponent[index], index, opponentIsBackSource(index)));
+            EnqueueDeal(() => PlayOpponentCard(opponent[index], index, isBack));
+        }
+
+        // ==== 双方四属性展示（攻击 / 防御 / 血量 / 魔法值）====
+        // BattleTable 只提供 UI 元素与写入入口；真实数值由 FightCardView 从 IUser 读取并格式化后传入，
+        // 避免让纯展示层依赖 PlayerAsset / IUser（不同程序集）。
+        public enum BattleAttribute { Attack, Defense, Health, Magic }
+
+        public struct BattleAttributeTexts
+        {
+            public TextMeshProUGUI attack;
+            public TextMeshProUGUI defense;
+            public TextMeshProUGUI health;
+            public TextMeshProUGUI magic;
+        }
+
+        static readonly string[] StatParentNames = {
+            "lower_attack", "lower_ward", "lower_hp", "lower_mp",
+            "upper_attack", "upper_ward", "upper_hp", "upper_mp"
+        };
+        readonly HudLabel[] statLabels = new HudLabel[8];
+
+        // 按节点名定位 placedLabels 中的四个属性文本，顺序变动时也不会错位；
+        // 找不到时回退到 prefab 原有顺序 8..15。
+        void BindStatLabels()
+        {
+            for (int i = 0; i < StatParentNames.Length; i++)
+            {
+                HudLabel found = null;
+                if (placedLabels != null)
+                {
+                    for (int j = 0; j < placedLabels.Length; j++)
+                    {
+                        var candidate = placedLabels[j];
+                        if (candidate?.Text == null || candidate.Text.transform.parent == null) continue;
+                        if (candidate.Text.transform.parent.name == StatParentNames[i])
+                        {
+                            found = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (found == null && placedLabels != null && 8 + i < placedLabels.Length)
+                    found = placedLabels[8 + i];
+                statLabels[i] = found;
+            }
+        }
+
+        static int StatIndex(bool playerSide, BattleAttribute attribute)
+            => (playerSide ? 0 : 4) + (int)attribute;
+
+        /// <summary>获取指定一侧四属性的 TMP 文本元素（playerSide=true 玩家，false 敌方）。</summary>
+        public BattleAttributeTexts GetAttributeTexts(bool playerSide)
+        {
+            int offset = playerSide ? 0 : 4;
+            return new BattleAttributeTexts {
+                attack = statLabels[offset + 0]?.Text,
+                defense = statLabels[offset + 1]?.Text,
+                health = statLabels[offset + 2]?.Text,
+                magic = statLabels[offset + 3]?.Text
+            };
+        }
+
+        /// <summary>写入属性文本（通过 HudLabel.Set 保持墨迹居中锚点与统一字号）。</summary>
+        public void SetAttributeText(bool playerSide, BattleAttribute attribute, string value)
+        {
+            int index = StatIndex(playerSide, attribute);
+            HudLabel label = index >= 0 && index < statLabels.Length ? statLabels[index] : null;
+            if (label != null) label.Set(value ?? string.Empty);
+        }
+
+        /// <summary>同步血量 / 魔法值的墨条填充比例（0..1）；攻击 / 防御没有墨条，忽略。</summary>
+        public void SetAttributeFill(bool playerSide, BattleAttribute attribute, float fraction, bool animate = true)
+        {
+            if (attribute != BattleAttribute.Health && attribute != BattleAttribute.Magic) return;
+            int index = (playerSide ? 0 : 2) + (attribute == BattleAttribute.Magic ? 1 : 0);
+            if (index < 0 || index >= resource.Length) return;
+            InkValue entry = resource[index];
+            float target = Mathf.Clamp01(fraction);
+            if (animate)
+            {
+                entry.start = entry.ink.Fill;
+                entry.target = target;
+                entry.age = 0f;
+            }
+            else
+            {
+                entry.ink.Fill = target;
+                entry.start = entry.target = target;
+                entry.age = Preset != null ? Preset.resource : 0f;
+            }
         }
 
         sealed class CardMotionSequenceAdapter

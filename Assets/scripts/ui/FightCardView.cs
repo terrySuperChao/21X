@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
+using BattleAttr = Miscalculation.BattleUI.Validation.BattleTable.BattleAttribute;
 
 public class FightCardView : MonoBehaviour
 {
@@ -38,6 +39,22 @@ public class FightCardView : MonoBehaviour
     private IUser playerUser;
     private List<IPoker> playerHand;
 
+    // BattleTable 四属性（攻击/防御/血量/魔法值）的数据缓存：数值变化时才写 UI。
+    // NaN 初始保证进入对局第一次必定刷新一次。
+    private struct AttributeSnapshot
+    {
+        public float attack, defense, blood, maxBlood, magic, maxMagic;
+        public AttributeSnapshot(bool invalid)
+        {
+            attack = defense = blood = maxBlood = magic = maxMagic = float.NaN;
+        }
+    }
+    private AttributeSnapshot playerAttributeCache = new AttributeSnapshot(true);
+    private AttributeSnapshot npcAttributeCache = new AttributeSnapshot(true);
+    private Miscalculation.BattleUI.Validation.BattleTable.BattleAttributeTexts playerAttributeTexts;
+    private Miscalculation.BattleUI.Validation.BattleTable.BattleAttributeTexts npcAttributeTexts;
+    private float attributeCheckTimer;
+
     // Start is called before the first frame update
     void Start()
     {
@@ -70,14 +87,12 @@ public class FightCardView : MonoBehaviour
 
         FightPokerMgr.Instance.init();
 
-        // 把 BattleTable 界面与真实对局流程绑定：按钮驱动 onDealPokerClick / onStopPokerClick，
-        // 由 FightPokerMgr 消息泵推进（要牌 → 敌方回合 → 停牌 → 结算），界面按真实 IPoker 数据刷新。
-        this.startFight();
+        // 只做 BattleTable 与真实数据的展示层绑定（按钮转交真实流程、牌面按 IPoker.isBack()、
+        // 印记/四属性来自数据层），不在这里干预流程状态；
+        // 开局、要牌、停牌、结算全部按 initFlow 的 FightPokerMgr.runFlow() 消息逻辑自驱。
+        this.bindBattleTable();
 
-        //this.setBtnInteractable(false);
-
-        //Invoke("initUserInfo", 0.05f);
-        //Invoke("initFlow", 0.1f);
+        Invoke("initFlow", 0.1f);
         //Invoke("delayMessageComplete", 0.5f);
     }
 
@@ -119,24 +134,18 @@ public class FightCardView : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-
-    }
-
-    private void initUserInfo()
-    {
-        Transform poker = this.rootTransform.Find("Poker");
-        List<IUser> players = FightPokerMgr.Instance.getPlayers();
-        foreach (IUser user in players) {
-            if (user.isNpc()){
-                this.npcAsset.GetComponent<PlayerAsset>().initUserInfo(user, poker.position);
-            }else {
-                this.userAsset.GetComponent<PlayerAsset>().initUserInfo(user, poker.position);
-            }
+        // 战斗属性由真实 IUser 驱动：低频脏检查，任何逻辑改了攻防血魔都会同步到 BattleTable UI。
+        attributeCheckTimer += Time.deltaTime;
+        if (attributeCheckTimer >= 0.1f)
+        {
+            attributeCheckTimer = 0f;
+            this.refreshUserAttributes();
         }
     }
 
-    //先初始化用户信息，再开始流程
+    // 按存档 FightFlowState 启动消息流程（原项目入口）；激活消息泵让后续消息逐条消费。
     private void initFlow() {
+        GameMessage.Instance.setHandleMessageComplete();
         FightPokerMgr.Instance.runFlow();
     }
 
@@ -200,8 +209,8 @@ public class FightCardView : MonoBehaviour
         Invoke("delayMessageComplete", 0.6f);
     }
 
-    // 绑定真实数据 + 启动对局流程。
-    private void startFight()
+    // 仅做展示层绑定与清台，不启动/改写流程状态；流程由 initFlow 的消息逻辑驱动。
+    private void bindBattleTable()
     {
         List<IUser> players = FightPokerMgr.Instance.getPlayers();
         this.npcUser = players != null ? players.Find(user => user != null && user.isNpc()) : null;
@@ -232,9 +241,70 @@ public class FightCardView : MonoBehaviour
             this.Table.BindDetails(this.onPopClick);
             // 玩家印记 / 敌人印记：数据来源 ImprintDataMgr（每方 3 张装配卡）。
             this.Table.BindImprints(this.getImprintSlot);
+            // 获取 BattleTable 中双方四属性（攻击/防御/血量/魔法值）的 UI 元素。
+            this.playerAttributeTexts = this.Table.GetAttributeTexts(true);
+            this.npcAttributeTexts = this.Table.GetAttributeTexts(false);
         }
 
-        this.beginRound();
+        this.refreshUserAttributes();
+        // 切到实战展示并清台（不写 FightDataMgr / FlowState）；点数按真实玩家手牌初始化，
+        // 兼容存档停在 waitOperator 等中间状态的续局，随后由 initFlow 的 runFlow() 消息泵继续驱动。
+        int playerPoint = this.playerUser != null
+            ? FightPokerMgr.Instance.getUserHandPokerPoint(this.playerUser, false) : 0;
+        if (this.Table != null) this.Table.DriveReset(true, playerPoint);
+    }
+
+    // ------》》》》 战斗桌面人物属性（攻击、防御、血量、魔法值）====
+    // 数据来自 IUser（与 PlayerAsset 同源），UI 元素来自 BattleTable；不把 PlayerAsset 挂到 BattleTable 上。
+    private void refreshUserAttributes()
+    {
+        var table = this.Table;
+        if (table == null) return;
+        this.refreshSideAttributes(table, true, this.playerUser, ref this.playerAttributeCache);
+        this.refreshSideAttributes(table, false, this.npcUser, ref this.npcAttributeCache);
+    }
+
+    private void refreshSideAttributes(Miscalculation.BattleUI.Validation.BattleTable table,
+        bool playerSide, IUser user, ref AttributeSnapshot cache)
+    {
+        if (user == null) return;
+        var texts = playerSide ? this.playerAttributeTexts : this.npcAttributeTexts;
+        if (texts.attack == null || texts.defense == null || texts.health == null || texts.magic == null) return;
+        float attack = user.getAttack();
+        float defense = user.getDefense();
+        float blood = user.getBlood();
+        float maxBlood = user.getMaxBlood();
+        float magic = user.getMagic();
+        float maxMagic = user.getMaxMagic();
+        if (Mathf.Approximately(attack, cache.attack) && Mathf.Approximately(defense, cache.defense) &&
+            Mathf.Approximately(blood, cache.blood) && Mathf.Approximately(maxBlood, cache.maxBlood) &&
+            Mathf.Approximately(magic, cache.magic) && Mathf.Approximately(maxMagic, cache.maxMagic))
+        {
+            return;
+        }
+        cache = new AttributeSnapshot {
+            attack = attack, defense = defense, blood = blood, maxBlood = maxBlood,
+            magic = magic, maxMagic = maxMagic
+        };
+
+        table.SetAttributeText(playerSide, BattleAttr.Attack, attack.ToString());
+        table.SetAttributeText(playerSide, BattleAttr.Defense, defense + getTemporaryArmor(user));
+        table.SetAttributeText(playerSide, BattleAttr.Health, blood + "/" + maxBlood);
+        table.SetAttributeText(playerSide, BattleAttr.Magic, magic + "/" + maxMagic);
+        table.SetAttributeFill(playerSide, BattleAttr.Health, maxBlood > 0 ? blood / maxBlood : 0f);
+        table.SetAttributeFill(playerSide, BattleAttr.Magic, maxMagic > 0 ? magic / maxMagic : 0f);
+    }
+
+    // 与 PlayerAsset.getTemporaryArmor 保持一致的临时护甲文案。
+    private string getTemporaryArmor(IUser user)
+    {
+        try {
+            float armor = GameEffectMgr.Instance.getBaseEffectValue(user, BaseEffectType.temporaryArmor);
+            return armor > 0 ? "<color=green>(+" + armor + ")</color>" : "";
+        } catch (Exception e) {
+            Debug.LogWarning("[FightCardView] read temporary armor failed: " + e.Message);
+            return "";
+        }
     }
 
     // 战斗桌面“玩家印记/敌人印记”展示数据：ImprintDataMgr 中双方各 3 张装配卡。
@@ -264,35 +334,6 @@ public class FightCardView : MonoBehaviour
             Debug.LogWarning("[FightCardView] read imprint slot failed: " + e.Message);
             return default;
         }
-    }
-
-    // 新一局：按原 twoHandPoker 顺序（npc、player 交替）各发两张真实牌，玩家先手进入 turnPlayer。
-    private void beginRound()
-    {
-        if (this.npcUser == null || this.playerUser == null || this.npcHand == null || this.playerHand == null) return;
-        this.npcHand.Clear();
-        this.playerHand.Clear();
-        try {
-            // 敌方首张保持暗牌（IsFilp=0 → dealPoker 置 isBack=true），玩家牌恒为明牌。
-            FightDataMgr.Instance.setIsFilp(FightDealType.npc, 0);
-            FightDataMgr.Instance.setIsFilp(FightDealType.player, 1);
-        } catch (Exception e) {
-            Debug.LogWarning("[FightCardView] reset IsFilp failed: " + e.Message);
-        }
-        for (int i = 0; i < 2; i++)
-        {
-            this.dealRealCard(FightDealType.npc);
-            this.dealRealCard(FightDealType.player);
-        }
-        // 玩家先手：turnPlayer 取 state==none；另一人置 idle 以便下一回合被翻回 none 形成交替。
-        this.playerUser.setState(UserState.none);
-        this.npcUser.setState(UserState.idle);
-        int playerPoint = FightPokerMgr.Instance.getUserHandPokerPoint(this.playerUser, false);
-        if (this.Table != null) this.Table.DriveReset(true, playerPoint);
-        // 清掉旧消息，再从 turnPlayer 开始跑真实流程（TURNPLAYER 会按行动方开关界面按钮）。
-        GameMessage.Instance.clearCacheMessage();
-        GameMessage.Instance.setHandleMessageComplete();
-        GameReqMgr.Instance.requestSaveFightFlowState(FightFlowState.turnPlayer);
     }
 
     private IPoker dealRealCard(FightDealType type)

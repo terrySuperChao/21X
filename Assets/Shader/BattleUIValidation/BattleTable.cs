@@ -211,6 +211,7 @@ namespace Miscalculation.BattleUI.Validation
             lighter.Cue += PlayLighterSound;
             ApplyCirclePreset();
             InitializeImprintWidgets();
+            BindStatLabels();
             SetPreview(true);
         }
 
