@@ -59,6 +59,8 @@ internal static class LobbyClipGlint
         var matrix = surface.worldToLocalMatrix * paper.localToWorldMatrix;
         float length = Path[Path.Length-1].distance;
         float center = Mathf.Lerp(-15, length + 28, progress);
+        // 亮点绕过下弯后，针身逐渐回到切图原色，停留只在内侧针尖保留一小段反光。
+        float settle = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.68f, .94f, progress));
         Color rim = lit ? new Color32(255,199,108,255) : new Color32(110,218,255,255);
         Color silver = lit ? new Color32(255,249,219,255) : new Color32(202,243,255,255);
         for (int i = 0; i < Path.Length; ++i)
@@ -67,10 +69,12 @@ internal static class LobbyClipGlint
             float delta = s.distance - center;
             float flare = 1 - Mathf.SmoothStep(0, 1, Mathf.Abs(delta) / 27);
             float specular = 1 - Mathf.SmoothStep(0, 1, Mathf.Abs(delta) / 11);
-            // 静止时仍有明暗相间的金属反射。高光经过时亮芯变白，邻近的金属边带灯光色。
+            float tip = settle * (1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(3, 9, length - s.distance)));
+            flare = Mathf.Max(flare, tip);
+            specular = Mathf.Max(specular, tip);
             float sheen = .5f + .5f * Mathf.Cos(s.distance * .128f + 1.3f);
-            float baseAlpha = .43f + .34f * sheen;
-            float alpha = opacity * Mathf.Clamp01(Mathf.Min(s.distance, length - s.distance) / 1.45f);
+            float baseAlpha = (.43f + .34f * sheen) * (1 - settle);
+            float alpha = opacity * Mathf.Clamp01(Mathf.Min(s.distance, length - s.distance) / .85f);
             float core = Mathf.Lerp(baseAlpha, 1, flare) * alpha;
             float glow = (.16f * flare + .28f * specular) * alpha;
             float r = s.radius * (.72f + .28f * flare);

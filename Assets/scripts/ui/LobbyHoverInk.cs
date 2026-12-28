@@ -108,7 +108,7 @@ public sealed class LobbyHoverInk : MaskableGraphic
         int cross = random.Next(1, 4);
         for (int i = 0; i < zigzag.Length; ++i)
         {
-            float reach = i == 0 ? Range(10, 18) : i == 6 ? Range(22, 29) : Range(15, 24);
+            float reach = i == 0 ? Range(10, 18) : i == 6 ? Range(20, 26) : Range(15, 24);
             float x = side * reach;
             int row = i == cross ? i + 2 : i == cross + 2 ? i - 2 : i;
             float y = (3 - row) * 4.5f + Range(-3.25f, 3.25f) + tilt * x;
@@ -135,14 +135,15 @@ public sealed class LobbyHoverInk : MaskableGraphic
     void PrepareUnderline()
     {
         // 横坐标为文字框宽度的比例，纵坐标为距底边的像素数。入区时一次取样。
-        float half = Range(.40f, .45f);
-        float x = Range(-.028f, .028f);
-        float y = Range(.1f, 1.5f);
-        float slope = Range(-1.3f, 1.3f);
-        float bow = Range(-1.15f, 1.65f);
+        float half = Range(.375f, .47f);
+        float x = Range(-.03f, .03f);
+        float y = Range(-.65f, 1.6f);
+        float slope = Range(-2.2f, 2.2f);
+        float bow = Range(-1.85f, 2.1f);
         underline[0] = new Vector2(x - half, y - slope);
         underline[1] = new Vector2(x - Range(.10f,.20f), y + bow - .33f * slope);
-        underline[2] = new Vector2(x + Range(.10f,.20f), y + bow + .33f * slope + Range(-.65f,.65f));
+        float bend = Mathf.Clamp(y + bow + .33f * slope + Range(-.9f,.9f), -3.6f, 4.1f);
+        underline[2] = new Vector2(x + Range(.10f,.20f), bend);
         underline[3] = new Vector2(x + half, y + slope);
     }
 
@@ -200,11 +201,12 @@ public sealed class LobbyHoverInk : MaskableGraphic
             if (index == 0) width *= .13f + .87f * Mathf.SmoothStep(0, 1, t * 4);
             if (last)
             {
-                float lift = Mathf.Clamp01((t - .39f) / .61f);
-                width *= (1 - lift) * (1 - .32f * lift);
+                // 末笔较晚提起，收至约 1.3 px 后用短圆端结束，避免留下过长的尖刺。
+                float lift = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.54f, 1, t));
+                width = Mathf.Lerp(width, 1.3f, lift);
                 p += normal * (lift * lift * pen.wobble);
             }
-            // 极细处只收覆盖率，不堆叠半透明圆头，避免末端变成一串亮点。
+            // 极细处只收覆盖率，整笔只在末端补一次圆头。
             float r = Mathf.Max(.055f, (width - .9f) * .5f);
             Color core = tint;
             core.a = Mathf.Clamp01(width * 1.28f);
@@ -223,12 +225,13 @@ public sealed class LobbyHoverInk : MaskableGraphic
                     vh.AddTriangle(v, v-3, v+1);
                 }
             }
+            if (last && j == slices) RoundTurn(vh, p, tint, .2f);
             if (t >= end) break;
         }
         if (end >= 1 && !last) RoundTurn(vh, a + delta, tint);
     }
 
-    static void RoundTurn(VertexHelper vh, Vector2 p, Color tint)
+    static void RoundTurn(VertexHelper vh, Vector2 p, Color tint, float radius = 1.5f)
     {
         int first = vh.currentVertCount;
         var clear = tint;
@@ -239,8 +242,8 @@ public sealed class LobbyHoverInk : MaskableGraphic
             float angle = i * (2 * Mathf.PI / 10);
             var normal = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
             int v = vh.currentVertCount;
-            vh.AddVert(p + normal * 1.5f, tint, Vector2.zero);
-            vh.AddVert(p + normal * 2.4f, clear, Vector2.zero);
+            vh.AddVert(p + normal * radius, tint, Vector2.zero);
+            vh.AddVert(p + normal * (radius + .9f), clear, Vector2.zero);
             if (i == 0) continue;
             vh.AddTriangle(first, v - 2, v);
             vh.AddTriangle(v - 2, v - 1, v);
@@ -255,17 +258,10 @@ public sealed class LobbyHoverInk : MaskableGraphic
         if (selected)
         {
             if (!ring.TryGetArrowHead(out var a, out var tip, out var b)) return;
-            // 沿用原来的箭头转角。两翼提亮为朱红，尖端带一小段暖高光。
-            var left = Local(ring.rectTransform, a);
+            red.a = .86f * progress;
             var apex = Local(ring.rectTransform, tip);
-            var right = Local(ring.rectTransform, b);
-            Color edge = lit ? new Color32(246,54,36,255) : new Color32(247,87,70,255);
-            Color core = new Color32(255,174,108,255);
-            edge.a = core.a = progress;
-            Stroke(vh, left, apex, 3.85f, edge);
-            Stroke(vh, apex, right, 3.85f, edge);
-            Stroke(vh, Vector2.Lerp(left, apex, .56f), apex, 1.85f, core);
-            Stroke(vh, apex, Vector2.Lerp(right, apex, .56f), 1.85f, core);
+            Stroke(vh, Local(ring.rectTransform, a), apex, 2.4f, red);
+            Stroke(vh, apex, Local(ring.rectTransform, b), 2.4f, red);
             return;
         }
 
