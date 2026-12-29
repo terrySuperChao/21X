@@ -42,6 +42,9 @@ namespace Miscalculation.BattleUI.Validation
         // 逐张排队保证落点与牌位顺序严格对应，结算清台时一并清空。
         readonly Queue<Func<IEnumerator>> dealQueue = new Queue<Func<IEnumerator>>();
         bool dealSequenceRunning;
+        // 外部流程发牌消息序号：twoHandPoker 会把 4 条 DEALPOKER 一次性入队后再由消息泵逐条消费，
+        // 此时数据层手牌已是最终张数，不能用 count-1 当槽位，否则每条消息都播同一张牌。
+        int externalPlayerDealIndex, externalOpponentDealIndex;
         // 右上角“详情”按钮（prefab 里只有 RectTransform + TMP 文字，没有可点击组件）：
         // 运行时补透明点击层 + Button，点击后通过外部注入的回调弹 PopView。
         Action detailsClickHandler;
@@ -101,8 +104,8 @@ namespace Miscalculation.BattleUI.Validation
                     if (slot.card.gameObject.activeSelf) slot.card.gameObject.SetActive(false);
                     continue;
                 }
-                bool wasActive = slot.card.gameObject.activeSelf;
-                if (!wasActive && slot.target) slot.card.motionRoot.anchoredPosition = slot.target.localPosition;
+                // 每次刷新都把牌位对齐到目标槽位：动画被中断时牌可能停在牌堆/半路，仅靠 inactive→active 修正不够。
+                if (slot.target) slot.card.motionRoot.anchoredPosition = slot.target.localPosition;
                 ApplyOpponentFace(slot, opponentIsBackSource(i));
             }
         }
@@ -202,12 +205,29 @@ namespace Miscalculation.BattleUI.Validation
             if (!dealSequenceRunning) StartCoroutine(DrainDealQueue());
         }
 
+        // 外部流程发牌序号复位：续局时按当前真实手牌数起算，新局清台时为 0。
+        void ResetExternalDealIndices()
+        {
+            externalPlayerDealIndex = playerCountSource != null
+                ? Mathf.Clamp(playerCountSource(), 0, player.Length) : 0;
+            externalOpponentDealIndex = OpponentBound
+                ? Mathf.Clamp(opponentCountSource(), 0, opponent.Length) : 0;
+        }
+
         IEnumerator DrainDealQueue()
         {
             dealSequenceRunning = true;
             while (dealQueue.Count > 0)
                 yield return StartCoroutine(dealQueue.Dequeue()());
             dealSequenceRunning = false;
+            // 外部真实流程：整批发牌动画播完后按真实手牌同步牌位（张数/正反面/可见性），
+            // 与重启进入时的 RefreshPlayer/RefreshOpponent 一致，避免动画后桌面无牌。
+            // 只在对应一侧的消息序号已追平真实手牌时同步，避免消息间隔大于动画时长时提前显示未发牌。
+            if (externalDriver && !comparison && !settled)
+            {
+                if (playerCountSource == null || externalPlayerDealIndex >= playerCountSource()) RefreshPlayer();
+                if (!OpponentBound || externalOpponentDealIndex >= opponentCountSource()) RefreshOpponent();
+            }
         }
 
         public void SetPreview(bool showReference)
@@ -279,6 +299,7 @@ namespace Miscalculation.BattleUI.Validation
             SetPoints(13, false);
             // 参考样张恢复 prefab 原始印记外观；实战模式按 ImprintDataMgr（FightCardView 注入）刷新玩家/敌人印记。
             if (showReference) RestoreImprintReference(); else RefreshImprints();
+            ResetExternalDealIndices();
         }
 
         void ResetSlot(CardSlot slot,CardFace face,bool revealed,bool visible)
@@ -736,11 +757,8 @@ namespace Miscalculation.BattleUI.Validation
                     if (slot.card.gameObject.activeSelf) slot.card.gameObject.SetActive(false);
                     continue;
                 }
-                if (!slot.card.gameObject.activeSelf)
-                {
-                    slot.card.motionRoot.anchoredPosition = slot.target.localPosition;
-                    slot.card.gameObject.SetActive(true);
-                }
+                slot.card.motionRoot.anchoredPosition = slot.target.localPosition;
+                if (!slot.card.gameObject.activeSelf) slot.card.gameObject.SetActive(true);
                 // 保留 ResetSlot 给该牌位选好的牌面（liveArtwork / artwork），只负责翻到正面。
                 if (slot.current == null) slot.current = slot.artwork;
                 slot.card.ShowFace();
@@ -805,6 +823,7 @@ namespace Miscalculation.BattleUI.Validation
             opponentBoundCount = -1;
             playerBoundCount = -1;
             playerActive = true;
+            ResetExternalDealIndices();
             ApplyResourcePalette();
             DriveSetButtons(false);
             RefreshOpponent();
@@ -821,12 +840,13 @@ namespace Miscalculation.BattleUI.Validation
             DriveSetButtons(false);
         }
 
-        /// <summary>外部流程：玩家真实发牌（DEALPOKER）。玩家牌列表已追加新牌，最后一张落到对应牌位并更新点数。</summary>
+        /// <summary>外部流程：玩家真实发牌（DEALPOKER）。按消息序号落到对应牌位并更新点数。</summary>
         public void DrivePlayerCard(int point)
         {
             if (comparison || playerCountSource == null) return;
             int count = Mathf.Clamp(playerCountSource(), 1, player.Length);
-            int index = count - 1;
+            int index = Mathf.Min(externalPlayerDealIndex, count - 1);
+            externalPlayerDealIndex = index + 1;
             LayoutHand(player, count);
             EnqueueDeal(() => DealExternalPlayerCard(player[index], index, point));
         }
@@ -842,12 +862,13 @@ namespace Miscalculation.BattleUI.Validation
             DriveSetButtons(false);
         }
 
-        /// <summary>外部流程：敌方真实发牌（DEALPOKER）。敌方牌列表已追加新牌，按该牌 isBack() 播放发牌动画。</summary>
+        /// <summary>外部流程：敌方真实发牌（DEALPOKER）。按消息序号落到对应牌位，按该牌 isBack() 播放发牌动画。</summary>
         public void DriveOpponentDeal()
         {
             if (comparison || !OpponentBound) return;
             int count = Mathf.Clamp(opponentCountSource(), 1, opponent.Length);
-            int index = count - 1;
+            int index = Mathf.Min(externalOpponentDealIndex, count - 1);
+            externalOpponentDealIndex = index + 1;
             bool isBack = opponentIsBackSource(index);
             LayoutOpponent(count);
             opponentBoundCount = count;

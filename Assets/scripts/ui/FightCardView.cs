@@ -145,8 +145,11 @@ public class FightCardView : MonoBehaviour
 
     // 按存档 FightFlowState 启动消息流程（原项目入口）；激活消息泵让后续消息逐条消费。
     private void initFlow() {
-        GameMessage.Instance.setHandleMessageComplete();
+        // 新进入界面先清掉上一局可能残留的消息（尤其 GAMECLEAR / FIGHTFLOWSTATE），
+        // 避免残留消息在发牌动画途中触发清台，导致看到动画但桌面无牌。
+        GameMessage.Instance.clearCacheMessage();
         FightPokerMgr.Instance.runFlow();
+        GameMessage.Instance.setHandleMessageComplete();
     }
 
     private void fightFlowState(params System.Object[] obj) {
