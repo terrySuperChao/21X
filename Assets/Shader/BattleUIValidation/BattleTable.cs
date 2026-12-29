@@ -182,6 +182,49 @@ namespace Miscalculation.BattleUI.Validation
         static bool SlotBound(CardSlot slot) => slot != null && slot.target && slot.card &&
             slot.artwork != null && slot.artwork.root && slot.halo != null && slot.halo.target && slot.halo.glow;
 
+        // 四张侧纸的斜线边缘透明，且会被中卡、图标和数字遮挡。
+        // 按 resource 顺序，每 2.5% 可见墨量记录一次沿对角线的裁切位置。
+        // 彩色与灰色的反查位置取均值，避免切换行动方时裁切边界跳动。换图或移动遮挡层时复核。
+        static readonly float[][] ResourceInkCuts =
+        {
+            new float[] // 玩家生命
+            {
+                0.25178f, 0.29815f, 0.33485f, 0.36034f, 0.37445f, 0.38770f, 0.40145f, 0.41326f,
+                0.42483f, 0.43760f, 0.45011f, 0.46072f, 0.47011f, 0.47932f, 0.48833f, 0.49782f,
+                0.50740f, 0.51680f, 0.52546f, 0.53361f, 0.54159f, 0.55039f, 0.56088f, 0.57222f,
+                0.58270f, 0.59354f, 0.60454f, 0.61499f, 0.62584f, 0.63743f, 0.64823f, 0.66003f,
+                0.67219f, 0.68372f, 0.69680f, 0.71091f, 0.72848f, 0.74542f, 0.76227f, 0.78318f,
+                0.81192f,
+            },
+            new float[] // 玩家法力
+            {
+                0.14753f, 0.21399f, 0.25896f, 0.29065f, 0.32512f, 0.35645f, 0.37372f, 0.39098f,
+                0.40686f, 0.42250f, 0.43710f, 0.44936f, 0.46013f, 0.47096f, 0.48320f, 0.49759f,
+                0.50796f, 0.51696f, 0.52577f, 0.53439f, 0.54251f, 0.55072f, 0.55960f, 0.57008f,
+                0.58291f, 0.59315f, 0.60340f, 0.61688f, 0.63358f, 0.64681f, 0.66004f, 0.67118f,
+                0.68419f, 0.69790f, 0.71034f, 0.72448f, 0.74984f, 0.76957f, 0.79487f, 0.82433f,
+                0.86779f,
+            },
+            new float[] // 敌方生命
+            {
+                0.25273f, 0.29599f, 0.33083f, 0.35908f, 0.37353f, 0.38692f, 0.40016f, 0.41285f,
+                0.42436f, 0.43601f, 0.44837f, 0.45903f, 0.46858f, 0.47769f, 0.48683f, 0.49613f,
+                0.50618f, 0.51589f, 0.52488f, 0.53302f, 0.54129f, 0.54982f, 0.56003f, 0.57176f,
+                0.58214f, 0.59273f, 0.60389f, 0.61405f, 0.62491f, 0.63655f, 0.64741f, 0.65910f,
+                0.67138f, 0.68287f, 0.69593f, 0.71041f, 0.72798f, 0.74527f, 0.76230f, 0.78321f,
+                0.81168f,
+            },
+            new float[] // 敌方法力
+            {
+                0.16268f, 0.23049f, 0.27144f, 0.30555f, 0.33834f, 0.36406f, 0.38143f, 0.39779f,
+                0.41314f, 0.42701f, 0.44068f, 0.45321f, 0.46447f, 0.47554f, 0.48881f, 0.50157f,
+                0.51154f, 0.52059f, 0.52887f, 0.53700f, 0.54563f, 0.55452f, 0.56414f, 0.57578f,
+                0.58720f, 0.59685f, 0.60699f, 0.62115f, 0.63648f, 0.64989f, 0.66220f, 0.67322f,
+                0.68636f, 0.69981f, 0.71249f, 0.72826f, 0.75284f, 0.77175f, 0.79688f, 0.82521f,
+                0.86817f,
+            },
+        };
+
         void InitializeLayout()
         {
             Preset = Factory();
@@ -194,8 +237,10 @@ namespace Miscalculation.BattleUI.Validation
             foreach (var slot in opponent) slot.CaptureHome();
             foreach (var slot in showcaseDraws) slot.CaptureHome();
             MeasureRowLayout();
-            foreach (var entry in resource)
+            for (int i = 0; i < resource.Length; ++i)
             {
+                var entry = resource[i];
+                entry.ink.SetCoverageCurve(ResourceInkCuts[i]);
                 entry.label.CapturePose();
                 entry.ink.Fill = entry.initialValue / (float)entry.maximum;
                 entry.start = entry.target = entry.ink.Fill;

@@ -33,20 +33,39 @@ namespace Miscalculation.BattleUI
             }
         }
 
+        // 可选的等距分位表，只改变裁切位置。Fill 仍是供数值同步及过渡动画使用的原始比例。
+        float[] coverageCurve;
+
+        public void SetCoverageCurve(float[] cuts)
+        {
+            if (coverageCurve == cuts) return;
+            coverageCurve = cuts;
+            SetVerticesDirty();
+        }
+
+        float CutPosition()
+        {
+            if (coverageCurve == null || coverageCurve.Length < 2 || fill <= 0f || fill >= 1f) return fill;
+            float position = fill * (coverageCurve.Length - 1);
+            int index = Mathf.Min((int)position, coverageCurve.Length - 2);
+            return Mathf.Lerp(coverageCurve[index], coverageCurve[index + 1], position - index);
+        }
+
         float Axis(Vector2 point) => .5f * (point.y + (fromRight ? 1 - point.x : point.x));
 
         protected override void OnPopulateMesh(VertexHelper helper)
         {
             helper.Clear();
             if (fill <= 0) return;
+            float cut = CutPosition();
             int count = 0;
             for (int index = 0; index < 4; ++index)
             {
                 Vector2 start = corners[index], end = corners[(index + 1) % 4];
                 float a = Axis(start), b = Axis(end);
-                if (a <= fill) clipped[count++] = start;
-                if ((a < fill && b > fill) || (a > fill && b < fill))
-                    clipped[count++] = Vector2.LerpUnclamped(start, end, (fill - a) / (b - a));
+                if (a <= cut) clipped[count++] = start;
+                if ((a < cut && b > cut) || (a > cut && b < cut))
+                    clipped[count++] = Vector2.LerpUnclamped(start, end, (cut - a) / (b - a));
             }
             Rect rect = GetPixelAdjustedRect();
             for (int index = 0; index < count; ++index)
