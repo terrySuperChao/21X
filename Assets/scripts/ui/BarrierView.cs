@@ -68,7 +68,8 @@ public class BarrierView : MonoBehaviour, IBaseView
     public void afterShow()
     {
         this.searchBtn.SetActive(true);
-        this.searchBtn.GetComponent<Button>().interactable = false;
+        // 搜证暂时只演示本页的一次使用，重新进入页面时恢复，不接入局内数据。
+        this.searchBtn.GetComponent<BarrierActionButton>().SetCount(1);
         this.modeContainer.SetActive(false);
 
         this.initSequenCards();
@@ -478,15 +479,13 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     private void showRefreshNpcPokerNum() {
         int number = BarrierDataMgr.Instance.getRefreshNpcPokerNum();
-        this.refreshNpcPokerNum.GetComponent<Text>().text = number.ToString();
-        this.refreshNpcPokerBtn.GetComponent<Button>().interactable = number > 0;
+        this.refreshNpcPokerBtn.GetComponent<BarrierActionButton>().SetCount(number);
     }
 
     private void showRefreshPlayerPokerNum()
     {
         int number = BarrierDataMgr.Instance.getRefreshPlayerPokerNum();
-        this.refreshPlayerPokerNum.GetComponent<Text>().text = number.ToString();
-        this.refreshPlayerPokerBtn.GetComponent<Button>().interactable = number > 0;
+        this.refreshPlayerPokerBtn.GetComponent<BarrierActionButton>().SetCount(number);
     }
 
     // 请求先结算并存档，退出消息由 Main 定时派发。排队期间也要挡住连点和键盘提交。
@@ -714,7 +713,8 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     public void onSearchClick()
     {
-
+        if (InputLocked || !searchBtn.GetComponent<Button>().IsInteractable()) return;
+        searchBtn.GetComponent<BarrierActionButton>().SetCount(0);
     }
 
     public void onPlayerImprintClick() {
