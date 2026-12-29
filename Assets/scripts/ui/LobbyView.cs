@@ -243,10 +243,10 @@ public class LobbyView : MonoBehaviour, IBaseView
         if (GameDataMgr.Instance.getGameState() == GameState.playing)
         {
             UIMgr.Instance.showAlert("AlertView", "开始新的一局游戏，已保存的内容将被清除，是否确认继续?",
-                () => playExit(gotoBarrierView), null);
+                gotoBarrierView, null);
         }
         else {
-            playExit(gotoBarrierView);
+            gotoBarrierView();
         }
     }
 
@@ -255,9 +255,23 @@ public class LobbyView : MonoBehaviour, IBaseView
         this.switchTab(parameter);
     }
 
+    // showView 同步初始化关卡。只在本次开局调用范围内提供交接来源，续局不继承。
+    internal bool OpeningBarrier { get; private set; }
+
     private void gotoBarrierView() {
-        GameReqMgr.Instance.requestNewGame(this._selectRole.id);
-        UIMgr.Instance.showView("BarrierView");
+        if (_leaving || !isActiveAndEnabled) return;
+        _leaving = true;
+        try
+        {
+            GameReqMgr.Instance.requestNewGame(this._selectRole.id);
+            OpeningBarrier = true;
+            UIMgr.Instance.showView(nameof(BarrierView));
+        }
+        finally
+        {
+            OpeningBarrier = false;
+            if (transform.parent && !transform.parent.Find(nameof(BarrierView))) _leaving = false;
+        }
     }
 
     public void onSwitchLight() {

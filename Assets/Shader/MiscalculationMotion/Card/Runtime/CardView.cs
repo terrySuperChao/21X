@@ -10,7 +10,16 @@ namespace Miscalculation.Motion.Card
         public RectTransform impactVisual;
         public Image faceImage;
         public Image backImage;
-        public void ShowBack() { if (backImage) backImage.enabled = true; if (faceImage) faceImage.enabled = false; }
-        public void ShowFace() { if (backImage) backImage.enabled = false; if (faceImage) faceImage.enabled = true; }
+        [Tooltip("可选的独立牌面内容，随翻面一起显隐。")]
+        public GameObject faceContent;
+        public void ShowBack() => SetFace(false);
+        public void ShowFace() => SetFace(true);
+
+        void SetFace(bool visible)
+        {
+            if (backImage) backImage.enabled = !visible;
+            if (faceImage) faceImage.enabled = visible;
+            if (faceContent) faceContent.SetActive(visible);
+        }
     }
 }

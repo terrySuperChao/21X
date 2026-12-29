@@ -86,11 +86,14 @@ namespace Miscalculation.Motion.Common
             runtimeMaterial.SetFloat(FringeId, settings.fringeStrength);
         }
 
-        public void SetVisibleImmediate(bool visible)
+        public void SetVisibleImmediate(bool visible) => SetVisibilityImmediate(visible ? 1f : 0f);
+
+        // 换页时保留正在显隐的物件当前进度，避免残图先闪回整张。
+        public void SetVisibilityImmediate(float value)
         {
             visibilityInitialized = true;
-            ReleaseSlot(); IsAnimating = false; Visibility = visible ? 1 : 0;
-            if (target) target.enabled = visible; ApplyVisibility(); enabled = false;
+            ReleaseSlot(); IsAnimating = false; Visibility = Mathf.Clamp01(value);
+            if (target) target.enabled = Visibility > 0; ApplyVisibility(); enabled = false;
         }
 
         public bool PlayAppear() => PlayTo(true, settings.appearDurationMs * .001f);
