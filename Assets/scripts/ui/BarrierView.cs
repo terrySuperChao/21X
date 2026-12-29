@@ -467,13 +467,18 @@ public class BarrierView : MonoBehaviour, IBaseView
             dotVariants == null || dotVariants.Length == 0 || total < 1) return;
         chapterProgress.text = $"进度：{current}/{total}";
         int visible = Mathf.Min(chapterNodes.Length, total);
+        // 同一节点会在小牌和小点之间复用。小牌随轨道倾斜，小点和当前关红圈保持正向。
+        var upright = Quaternion.Inverse(progressTrack.localRotation);
+        currentNode.localRotation = upright;
         currentNode.gameObject.SetActive(current > 0 && current <= visible);
         for (int i = 0; i < chapterNodes.Length; i++)
         {
             Image node = chapterNodes[i];
             node.gameObject.SetActive(i < visible);
             if (i >= visible) continue;
-            node.sprite = i + 1 < current ? completedNode : dotVariants[i % dotVariants.Length];
+            bool completed = i + 1 < current;
+            node.sprite = completed ? completedNode : dotVariants[i % dotVariants.Length];
+            node.rectTransform.localRotation = completed ? Quaternion.identity : upright;
             node.SetNativeSize();
             var position = new Vector2(visible == 1 ? 0 : progressTrack.rect.width * (i / (visible - 1f) - .5f), 0);
             node.rectTransform.anchoredPosition = position;
