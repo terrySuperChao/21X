@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Miscalculation.CharacterLobby;
+using Miscalculation.BattleUI;
 using Miscalculation.Motion.Card;
 using Miscalculation.Motion.DebugConsole;
 using UnityEngine;
@@ -27,6 +28,8 @@ public class BarrierView : MonoBehaviour, IBaseView
     public LobbySceneItem inkLight;
     public LobbySceneItem paperLight;
     public Graphic[] litGraphics;
+    public DiagonalInk healthInk;
+    public DiagonalInk magicInk;
     public Text chapterProgress;
     public RectTransform progressTrack;
     public Image[] chapterNodes;
@@ -75,6 +78,7 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.initSequenCards();
         this.setCardDraggable();
         this.showChapterInfo();
+        RefreshPlayerInk(null);
         this.showRefreshNpcPokerNum();
         this.showRefreshPlayerPokerNum();
 
@@ -494,13 +498,25 @@ public class BarrierView : MonoBehaviour, IBaseView
     internal bool InputLocked => !isActiveAndEnabled || waitingForExit || exitTarget != null
         || (controller && controller.Transitioning);
 
+    // 关卡只显示战斗纸卡上的当前填色。数值和消息完成回调仍由原 PlayerInfo 负责。
+    private void RefreshPlayerInk(object[] _)
+    {
+        var player = PlayerDataMgr.Instance;
+        float maxHP = player.getMaxHP();
+        float maxMagic = player.getMaxMagic();
+        if (healthInk) healthInk.Fill = maxHP > 0 ? player.getHP() / maxHP : 0f;
+        if (magicInk) magicInk.Fill = maxMagic > 0 ? player.getMagic() / maxMagic : 0f;
+    }
+
     private void OnEnable()
     {
+        EventDispatcher.Instance.on(GameConst.UPDATE_PLAYER_INFO, RefreshPlayerInk);
         EventDispatcher.Instance.on(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
     }
 
     private void OnDisable()
     {
+        EventDispatcher.Instance.off(GameConst.UPDATE_PLAYER_INFO, RefreshPlayerInk);
         EventDispatcher.Instance.off(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
         if (controller) controller.ExitCompleted -= completeExit;
         waitingForExit = false;
