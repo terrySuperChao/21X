@@ -504,8 +504,46 @@ public class BarrierView : MonoBehaviour, IBaseView
         var player = PlayerDataMgr.Instance;
         float maxHP = player.getMaxHP();
         float maxMagic = player.getMaxMagic();
-        if (healthInk) healthInk.Fill = maxHP > 0 ? player.getHP() / maxHP : 0f;
-        if (magicInk) magicInk.Fill = maxMagic > 0 ? player.getMagic() / maxMagic : 0f;
+        SetPlayerInk(maxHP > 0 ? player.getHP() / maxHP : 0f,
+                     maxMagic > 0 ? player.getMagic() / maxMagic : 0f);
+    }
+
+    // DiagonalInk 的 Fill 是沿矩形对角线的裁切位置。斜线透明边和中卡遮挡会让两端提前空或满。
+    // 仅关卡换算可见墨量。按两张纸卡的空、满画面差值沿各自裁切方向累计，每 2.5% 反查一次。
+    // 若更换笔迹或调整中卡遮挡，需重新标定这两条曲线。战斗沿用原有裁切。
+    private static readonly float[] HealthInkCuts =
+    {
+        0.25579f, 0.35444f, 0.37576f, 0.39606f, 0.41262f, 0.42792f, 0.44491f, 0.45879f,
+        0.46945f, 0.47899f, 0.48822f, 0.49754f, 0.50739f, 0.51698f, 0.52541f, 0.53321f,
+        0.54148f, 0.54995f, 0.55991f, 0.57299f, 0.58523f, 0.59774f, 0.60876f, 0.61993f,
+        0.63134f, 0.64149f, 0.65030f, 0.65919f, 0.66809f, 0.67701f, 0.68616f, 0.69631f,
+        0.70641f, 0.71600f, 0.72884f, 0.74074f, 0.75151f, 0.76310f, 0.77668f, 0.79239f,
+        0.81428f,
+    };
+
+    private static readonly float[] MagicInkCuts =
+    {
+        0.10150f, 0.15955f, 0.19452f, 0.25330f, 0.30487f, 0.35955f, 0.37987f, 0.40115f,
+        0.42471f, 0.44002f, 0.45409f, 0.46815f, 0.48924f, 0.50309f, 0.51258f, 0.52127f,
+        0.53065f, 0.53924f, 0.54862f, 0.56112f, 0.58299f, 0.59483f, 0.60643f, 0.62752f,
+        0.64002f, 0.65096f, 0.66112f, 0.67049f, 0.68014f, 0.69080f, 0.70018f, 0.70877f,
+        0.71735f, 0.72909f, 0.74784f, 0.76190f, 0.77518f, 0.79362f, 0.81346f, 0.83789f,
+        0.87095f,
+    };
+
+    private static float InkCut(float ratio, float[] cuts)
+    {
+        if (float.IsNaN(ratio) || ratio <= 0f) return 0f;
+        if (ratio >= 1f) return 1f;
+        float position = ratio * (cuts.Length - 1);
+        int index = Mathf.FloorToInt(position);
+        return Mathf.Lerp(cuts[index], cuts[index + 1], position - index);
+    }
+
+    private void SetPlayerInk(float healthRatio, float magicRatio)
+    {
+        if (healthInk) healthInk.Fill = InkCut(healthRatio, HealthInkCuts);
+        if (magicInk) magicInk.Fill = InkCut(magicRatio, MagicInkCuts);
     }
 
     private void OnEnable()
