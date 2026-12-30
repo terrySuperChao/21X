@@ -31,7 +31,7 @@ Shader "Miscalculation/CharacterLobby/SceneItem" {
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
-            #pragma multi_compile_local _ LOBBY_ITEM_MEMORY
+            #pragma multi_compile_local _ LOBBY_ITEM_MEMORY LOBBY_CARD_PAPER
             #pragma multi_compile_local _ UNITY_UI_CLIP_RECT
             #pragma multi_compile_local _ UNITY_UI_ALPHACLIP
             #include "UnityCG.cginc"
@@ -46,7 +46,15 @@ Shader "Miscalculation/CharacterLobby/SceneItem" {
             float _Lamp,_LampStrength,_FarBrightness,_OffBrightness,_MoonStrength;
             v2f vert(appdata v){v2f o;o.vertex=UnityObjectToClipPos(v.vertex);o.screen=ComputeScreenPos(o.vertex);o.uv=TRANSFORM_TEX(v.uv,_MainTex);o.local=v.vertex.xy;o.color=v.color*_Color;return o;}
             fixed4 frag(v2f i):SV_Target {
-                fixed4 source=(tex2D(_MainTex,i.uv)+_TextureSampleAdd)*i.color;
+                fixed4 source=tex2D(_MainTex,i.uv)+_TextureSampleAdd;
+                #ifdef LOBBY_CARD_PAPER
+                    // 与战斗小图一致，红通道控制纸底饱和度；再统一计算台灯光照。
+                    fixed gray=dot(source.rgb,fixed3(.2126,.7152,.0722));
+                    source.rgb=lerp(gray.xxx,source.rgb,i.color.r);
+                    source.a*=i.color.a;
+                #else
+                    source*=i.color;
+                #endif
                 #ifdef LOBBY_ITEM_MEMORY
                     UNITY_BRANCH if (_Visibility < 1.0) ApplyMemoryReveal(source, i.uv);
                 #endif

@@ -1,66 +1,60 @@
-using Miscalculation.CharacterLobby;
+using Miscalculation.BattleUI.Validation;
+using Miscalculation.Motion.Card;
 using UnityEngine;
+using UnityEngine.UI;
 
 public class BarrierPoker : MonoBehaviour
 {
-    //正面
-    public GameObject logo;
-    public GameObject career;
-    public GameObject rank;
-    public GameObject suit;
-    public GameObject selected;
-    public GameObject face;
-    public GameObject back;
+    public BattleCardArt art;
+    public BattleCardFace artwork;
+    public CardView card;
+    public Image selected;
+    public Image[] inkLayers;
+    IPoker _poker;
 
-    private IPoker _poker;
-    // Start is called before the first frame update
-    public void loadPokerRes(IPoker poker) {
-        this._poker = poker;
-        if (this._poker.getRank() > 10)
-        {
-            this.logo.SetActive(true);
-        }
-        else {
-            this.logo.SetActive(false);
-        }
-        this.setSelected(false);
-    }
-
-    public IPoker getPoker()
+    public void loadPokerRes(IPoker poker)
     {
-        return this._poker;
-    }
-
-    public void setSelected(bool isActive) {
-        this.selected.gameObject.SetActive(isActive);
-        ImageUnit.loadLogoImage(this.logo, this._poker, isActive);
-        ImageUnit.loadSuitImage(this.suit, this._poker, isActive);
-        ImageUnit.loadRankImage(this.rank, this._poker, isActive);
-        ImageUnit.loadCareerImage(this.career, this._poker, isActive);
-    }
-
-    public void setFace() {
-        this.back.SetActive(false);
-        this.face.SetActive(true);
-    }
-
-    public void setLobbySceneItem(LobbyController controller) {
-        this.addLobbySceneItem(this.logo, controller);
-        this.addLobbySceneItem(this.career, controller);
-        this.addLobbySceneItem(this.rank, controller);
-        this.addLobbySceneItem(this.suit, controller);
-        this.addLobbySceneItem(this.selected, controller);
-        this.addLobbySceneItem(this.face, controller);
-        this.addLobbySceneItem(this.back, controller);
-    }
-
-    private void addLobbySceneItem(GameObject gameObject, LobbyController controller) {
-        //重复进入/刷新牌面时会多次调用，避免重复挂同一组件
-        if (gameObject.GetComponent<LobbySceneItem>() != null) {
+        _poker = poker;
+        int rank = poker == null ? 0 : poker.getRank();
+        if (rank < 2 || rank > 14)
+        {
+            selected.enabled = false;
+            card.ShowBack();
             return;
         }
-        LobbySceneItem item = gameObject.AddComponent<LobbySceneItem>();
-        item.target = gameObject.GetComponent<UnityEngine.UI.Image>();
-        item.controller = controller;
+        BattleCardSuit suit;
+        switch (poker.getSuit())
+        {
+            case PokerSuit.club: suit = BattleCardSuit.Clubs; break;
+            case PokerSuit.diamond: suit = BattleCardSuit.Diamonds; break;
+            case PokerSuit.heart: suit = BattleCardSuit.Hearts; break;
+            case PokerSuit.spade: suit = BattleCardSuit.Spades; break;
+            default: card.ShowBack(); return;
+        }
+        artwork.Bind(art, rank, suit);
+        setSelected(false);
+    }
+
+    public IPoker getPoker() => _poker;
+
+    public void setSelected(bool active)
+    {
+        selected.enabled = active;
+        artwork.ApplyPalette(active ? 1 : 0);
+        card.faceImage.color = new Color(active ? 1 : 0, 1, 1, 1);
+    }
+
+    public void setFace()
+    {
+        if (_poker != null && _poker.getValue() != 0) card.ShowFace();
+        else card.ShowBack();
+    }
+
+    // 同一桌面的所有牌共用油墨和纸底两份受光材质，避免逐层创建材质。
+    public void BindLight(Material ink, Material paper)
+    {
+        foreach (var graphic in inkLayers) graphic.material = ink;
+        card.backImage.material = selected.material = ink;
+        card.faceImage.material = paper;
     }
 }

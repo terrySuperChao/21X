@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Miscalculation.CharacterLobby;
+using Miscalculation.BattleUI;
 using Miscalculation.Motion.Card;
 using Miscalculation.Motion.DebugConsole;
 using UnityEngine;
@@ -23,10 +24,38 @@ public class BarrierView : MonoBehaviour, IBaseView
     public GameObject modeContainer;
 
     public LobbyController controller;
+    public Graphic[] arrivingProps;
+    public LobbySceneItem inkLight;
+    public LobbySceneItem paperLight;
+    public Graphic[] litGraphics;
+    public DiagonalInk healthInk;
+    public DiagonalInk magicInk;
+    public Text chapterProgress;
+    public RectTransform progressTrack;
+    public Image[] chapterNodes;
+    public RectTransform currentNode;
+    public Sprite completedNode;
+    public Sprite[] dotVariants;
     public void init()
     {
         GameMessage.Instance.clearCacheMessage();
-        if (controller) controller.Initialize();
+        if (!controller) return;
+        // UIMgr 先完成新页初始化再卸载旧页，按来源区分开局和其他入场。
+        var source = transform.parent ? transform.parent.Find(nameof(LobbyView)) : null;
+        var lobby = source ? source.GetComponent<LobbyView>() : null;
+        if (lobby && lobby.OpeningBarrier && lobby.controller)
+        {
+            controller.Initialize(lobby.controller);
+            BarrierTableChange.Play(lobby, this);
+        }
+        else controller.Initialize();
+
+        // 在首次绘制之前绑定整张桌面的光照，避免关灯开局先亮一帧。
+        if (!inkLight || !paperLight || controller.Current == null) return;
+        controller.RegisterSceneItem(inkLight);
+        controller.RegisterSceneItem(paperLight);
+        paperLight.target.material.EnableKeyword("LOBBY_CARD_PAPER");
+        foreach (var graphic in litGraphics) graphic.material = inkLight.target.material;
     }
 
     public void beforeShow()
@@ -41,13 +70,15 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     public void afterShow()
     {
-        this.searchBtn.SetActive(false);
-        this.searchBtn.GetComponent<Button>().interactable = false;
+        this.searchBtn.SetActive(true);
+        // 搜证暂时只演示本页的一次使用，重新进入页面时恢复，不接入局内数据。
+        this.searchBtn.GetComponent<BarrierActionButton>().SetCount(1);
         this.modeContainer.SetActive(false);
 
         this.initSequenCards();
         this.setCardDraggable();
         this.showChapterInfo();
+        RefreshPlayerInk(null);
         this.showRefreshNpcPokerNum();
         this.showRefreshPlayerPokerNum();
 
@@ -59,16 +90,9 @@ public class BarrierView : MonoBehaviour, IBaseView
             case BarrierState.startPoker:
                 GameReqMgr.Instance.requestNewBarrier();
                 GameMessage.Instance.setHandleMessageComplete();
+                this.hideDealCards(this.levelDealPublic);
+                this.hideDealCards(this.levelDealHand);
                 this.bindOptionalConsole();
-                break;
-            case BarrierState.dragPoker:
-                break;
-            case BarrierState.matchPoker:
-                this.bindMatchLevelDealHand();
-                break;
-            case BarrierState.dealPoker:
-                break;
-            case BarrierState.stopPoker:
                 break;
             case BarrierState.fillPoker:
                 GameReqMgr.Instance.requestFillPoker();
@@ -82,6 +106,8 @@ public class BarrierView : MonoBehaviour, IBaseView
             this.setCardPosition(this.levelDealPublic);
             this.setCardPosition(this.levelDealHand);
             this.setModePokerSuit();
+            // 续局要先绑定真实的牌和目标位，再恢复桌面的叠牌与确认框。
+            if (state == BarrierState.matchPoker) this.bindMatchLevelDealHand();
         }
     }
 
@@ -190,8 +216,9 @@ public class BarrierView : MonoBehaviour, IBaseView
             }
             IPoker poker = pokers[i];
             GameObject gameObject = sequence.cards[i].gameObject;
-            gameObject.GetComponent<BarrierPoker>().loadPokerRes(poker);
-            gameObject.GetComponent<BarrierPoker>().setLobbySceneItem(controller);
+            var content = gameObject.GetComponent<BarrierPoker>();
+            content.loadPokerRes(poker);
+            if (inkLight && paperLight) content.BindLight(inkLight.target.material, paperLight.target.material);
         }
     }
 
@@ -222,7 +249,8 @@ public class BarrierView : MonoBehaviour, IBaseView
         {
             GameObject card = sequence.cards[i].gameObject;
             card.SetActive(true);
-            card.GetComponent<RectTransform>().position = sequence.stage.targetSlots[i].position;
+            card.transform.SetPositionAndRotation(sequence.stage.targetSlots[i].position,
+                sequence.stage.targetSlots[i].rotation);
             card.GetComponent<BarrierPoker>().setFace();
         }
     }
@@ -283,7 +311,7 @@ public class BarrierView : MonoBehaviour, IBaseView
             GameObject handGameObject = this.levelDealHand.cards[j].gameObject;
             if (handGameObject != gameObject)
             {
-                handGameObject.transform.eulerAngles = new Vector3(0, 0, 0);
+                handGameObject.transform.localRotation = Quaternion.identity;
                 handGameObject.GetComponent<DraggableUI>().resetInitPos();
                 handGameObject.GetComponent<BarrierPoker>().setSelected(false);
             }
@@ -303,11 +331,9 @@ public class BarrierView : MonoBehaviour, IBaseView
             return;
         }
 
-        //保持手牌原来的 z，写 0 会把牌拉离画布平面（ScreenSpaceCamera 下尤其明显）
-        playerPoker.transform.eulerAngles = new Vector3(0, 0, -8);
-        playerPoker.transform.position = new Vector3(npcPoker.transform.position.x + 0.32f,
-                                                    npcPoker.transform.position.y,
-                                                    playerPoker.transform.position.z);
+        // 在桌面局部坐标中让出后牌的点数和花色，避免分辨率或 Canvas 缩放改变露角宽度。
+        playerPoker.transform.localRotation = Quaternion.identity;
+        playerPoker.transform.localPosition = npcPoker.transform.localPosition + Vector3.right * 36f;
 
         //先选中再走业务逻辑，中途即使抛异常，选中态也不会丢
         this.setPokerSelected(npcPoker, true);
@@ -354,7 +380,7 @@ public class BarrierView : MonoBehaviour, IBaseView
                 this.setModeContentState(this.modeContainer.transform.GetChild(i).gameObject,false);
             }
             this.setPokerSelected(gameObject, true);
-            gameObject.transform.eulerAngles = new Vector3(0, 0, 0);
+            gameObject.transform.localRotation = Quaternion.identity;
             return true;
         });
 
@@ -431,19 +457,44 @@ public class BarrierView : MonoBehaviour, IBaseView
 
         this.title.GetComponent<Text>().text = chapter.title;
         this.desc.GetComponent<Text>().text = chapter.bossDesc;
+        ShowChapterProgress(chapter.childTotal, BarrierDataMgr.Instance.getBarrierId());
+    }
+
+    // 只读本章实际进度。未记录历史花色时，用统一的黑桃小牌作完成标记。
+    private void ShowChapterProgress(int total, int current)
+    {
+        if (!chapterProgress || !progressTrack || !currentNode || chapterNodes == null ||
+            dotVariants == null || dotVariants.Length == 0 || total < 1) return;
+        chapterProgress.text = $"进度：{current}/{total}";
+        int visible = Mathf.Min(chapterNodes.Length, total);
+        // 同一节点会在小牌和小点之间复用。小牌随轨道倾斜，小点和当前关红圈保持正向。
+        var upright = Quaternion.Inverse(progressTrack.localRotation);
+        currentNode.localRotation = upright;
+        currentNode.gameObject.SetActive(current > 0 && current <= visible);
+        for (int i = 0; i < chapterNodes.Length; i++)
+        {
+            Image node = chapterNodes[i];
+            node.gameObject.SetActive(i < visible);
+            if (i >= visible) continue;
+            bool completed = i + 1 < current;
+            node.sprite = completed ? completedNode : dotVariants[i % dotVariants.Length];
+            node.rectTransform.localRotation = completed ? Quaternion.identity : upright;
+            node.SetNativeSize();
+            var position = new Vector2(visible == 1 ? 0 : progressTrack.rect.width * (i / (visible - 1f) - .5f), 0);
+            node.rectTransform.anchoredPosition = position;
+            if (i + 1 == current) currentNode.anchoredPosition = position;
+        }
     }
 
     private void showRefreshNpcPokerNum() {
         int number = BarrierDataMgr.Instance.getRefreshNpcPokerNum();
-        this.refreshNpcPokerNum.GetComponent<Text>().text = number.ToString();
-        this.refreshNpcPokerBtn.GetComponent<Button>().interactable = number > 0;
+        this.refreshNpcPokerBtn.GetComponent<BarrierActionButton>().SetCount(number);
     }
 
     private void showRefreshPlayerPokerNum()
     {
         int number = BarrierDataMgr.Instance.getRefreshPlayerPokerNum();
-        this.refreshPlayerPokerNum.GetComponent<Text>().text = number.ToString();
-        this.refreshPlayerPokerBtn.GetComponent<Button>().interactable = number > 0;
+        this.refreshPlayerPokerBtn.GetComponent<BarrierActionButton>().SetCount(number);
     }
 
     // 请求先结算并存档，退出消息由 Main 定时派发。排队期间也要挡住连点和键盘提交。
@@ -452,13 +503,63 @@ public class BarrierView : MonoBehaviour, IBaseView
     internal bool InputLocked => !isActiveAndEnabled || waitingForExit || exitTarget != null
         || (controller && controller.Transitioning);
 
+    // 关卡只显示战斗纸卡上的当前填色。数值和消息完成回调仍由原 PlayerInfo 负责。
+    private void RefreshPlayerInk(object[] _)
+    {
+        var player = PlayerDataMgr.Instance;
+        float maxHP = player.getMaxHP();
+        float maxMagic = player.getMaxMagic();
+        SetPlayerInk(maxHP > 0 ? player.getHP() / maxHP : 0f,
+                     maxMagic > 0 ? player.getMagic() / maxMagic : 0f);
+    }
+
+    // DiagonalInk 的 Fill 是沿矩形对角线的裁切位置。斜线透明边和中卡遮挡会让两端提前空或满。
+    // 仅关卡换算可见墨量。按两张纸卡的空、满画面差值沿各自裁切方向累计，每 2.5% 反查一次。
+    // 若更换笔迹或调整中卡遮挡，需重新标定这两条曲线。战斗沿用原有裁切。
+    private static readonly float[] HealthInkCuts =
+    {
+        0.25579f, 0.35444f, 0.37576f, 0.39606f, 0.41262f, 0.42792f, 0.44491f, 0.45879f,
+        0.46945f, 0.47899f, 0.48822f, 0.49754f, 0.50739f, 0.51698f, 0.52541f, 0.53321f,
+        0.54148f, 0.54995f, 0.55991f, 0.57299f, 0.58523f, 0.59774f, 0.60876f, 0.61993f,
+        0.63134f, 0.64149f, 0.65030f, 0.65919f, 0.66809f, 0.67701f, 0.68616f, 0.69631f,
+        0.70641f, 0.71600f, 0.72884f, 0.74074f, 0.75151f, 0.76310f, 0.77668f, 0.79239f,
+        0.81428f,
+    };
+
+    private static readonly float[] MagicInkCuts =
+    {
+        0.10150f, 0.15955f, 0.19452f, 0.25330f, 0.30487f, 0.35955f, 0.37987f, 0.40115f,
+        0.42471f, 0.44002f, 0.45409f, 0.46815f, 0.48924f, 0.50309f, 0.51258f, 0.52127f,
+        0.53065f, 0.53924f, 0.54862f, 0.56112f, 0.58299f, 0.59483f, 0.60643f, 0.62752f,
+        0.64002f, 0.65096f, 0.66112f, 0.67049f, 0.68014f, 0.69080f, 0.70018f, 0.70877f,
+        0.71735f, 0.72909f, 0.74784f, 0.76190f, 0.77518f, 0.79362f, 0.81346f, 0.83789f,
+        0.87095f,
+    };
+
+    private static float InkCut(float ratio, float[] cuts)
+    {
+        if (float.IsNaN(ratio) || ratio <= 0f) return 0f;
+        if (ratio >= 1f) return 1f;
+        float position = ratio * (cuts.Length - 1);
+        int index = Mathf.FloorToInt(position);
+        return Mathf.Lerp(cuts[index], cuts[index + 1], position - index);
+    }
+
+    private void SetPlayerInk(float healthRatio, float magicRatio)
+    {
+        if (healthInk) healthInk.Fill = InkCut(healthRatio, HealthInkCuts);
+        if (magicInk) magicInk.Fill = InkCut(magicRatio, MagicInkCuts);
+    }
+
     private void OnEnable()
     {
+        EventDispatcher.Instance.on(GameConst.UPDATE_PLAYER_INFO, RefreshPlayerInk);
         EventDispatcher.Instance.on(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
     }
 
     private void OnDisable()
     {
+        EventDispatcher.Instance.off(GameConst.UPDATE_PLAYER_INFO, RefreshPlayerInk);
         EventDispatcher.Instance.off(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
         if (controller) controller.ExitCompleted -= completeExit;
         waitingForExit = false;
@@ -671,7 +772,8 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     public void onSearchClick()
     {
-
+        if (InputLocked || !searchBtn.GetComponent<Button>().IsInteractable()) return;
+        searchBtn.GetComponent<BarrierActionButton>().SetCount(0);
     }
 
     public void onPlayerImprintClick() {

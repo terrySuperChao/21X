@@ -44,13 +44,31 @@ namespace Miscalculation.CharacterLobby
         static readonly int Lamp=Shader.PropertyToID("_Lamp"),RainMask=Shader.PropertyToID("_RainMask"),RainOcclusionTex=Shader.PropertyToID("_RainOcclusionTex");
         void Start(){Initialize();}
         void OnEnable(){if(ready&&playEntranceOnEnable)PlayEntrance();}
-        public void Initialize()
+        public void Initialize() => Initialize(null);
+
+        // 同一张桌面切页时接续模拟与灯光，不重播环境或黑场。
+        public void Initialize(LobbyController previous)
         {
             if(ready)return;
+            bool continuous = previous && previous.ready && previous.art == art;
             if(!art||!art.IsValid||!designRoot){Debug.LogError("[Lobby] 缺少美术或 1920×1080 效果根节点绑定",this);enabled=false;return;}
             Current=defaults&&defaults.parameters!=null?defaults.parameters.Clone():new LobbyParameters();
             try{Current.Validate();}catch(Exception e){Debug.LogError("[Lobby] 非法出厂参数："+e.Message,this);enabled=false;return;}
-            Simulation=new LobbySimulation(Current);LampLevel=Current.lampOn?1:0;lampStart=lampTarget=LampLevel;
+            if (continuous)
+            {
+                Current = previous.Current.Clone();
+                Simulation = previous.Simulation;
+                smokeClock = previous.smokeClock;
+                LampLevel = previous.LampLevel;
+                lampStart = previous.lampStart;
+                lampTarget = previous.lampTarget;
+                lampElapsed = previous.lampElapsed;
+                previous.Paused = true;
+            }
+            else
+            {
+                Simulation=new LobbySimulation(Current);LampLevel=Current.lampOn?1:0;lampStart=lampTarget=LampLevel;
+            }
             bgMaterial=new Material(art.backgroundMaterial);fxMaterial=new Material(art.particleMaterial);fxMaterial.SetTexture(RainOcclusionTex,art.rainOcclusionMask);
             bgMaterial.SetTexture("_OffTex",art.lampOff);bgMaterial.SetTexture("_OnTex",art.lampOn);
             if(showBackground){background=NewRect<RawImage>("Lobby Background",designRoot);background.texture=art.lampOff;background.material=bgMaterial;background.transform.SetAsFirstSibling();}
@@ -62,7 +80,8 @@ namespace Miscalculation.CharacterLobby
             transitionCover.transform.SetAsLastSibling();transitionCover.raycastTarget=false;
             ConfigureCommon();
             ready=true;RefreshDesignScreenRect(true);UpdateMaterial();RenderSmoke();
-            if(playEntranceOnEnable)PlayEntrance();
+            if (continuous) SetBlack(0);
+            else if(playEntranceOnEnable)PlayEntrance();
         }
         public static T NewRect<T>(string name,Transform parent) where T:Graphic
         {var go=new GameObject(name,typeof(RectTransform),typeof(CanvasRenderer));go.transform.SetParent(parent,false);T g=go.AddComponent<T>();g.raycastTarget=false;var r=g.rectTransform;r.anchorMin=Vector2.zero;r.anchorMax=Vector2.one;r.offsetMin=r.offsetMax=Vector2.zero;return g;}
