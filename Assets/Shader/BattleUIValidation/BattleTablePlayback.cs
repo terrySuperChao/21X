@@ -35,6 +35,7 @@ namespace Miscalculation.BattleUI.Validation
         // 外部流程驱动（FightCardView 真实对局）：要牌/停牌按钮转交给游戏流程（onDealPokerClick/onStopPokerClick），
         // 牌面与点数由流程事件（DEALPOKER/TOTALPOKERPOINT/GAMESETTLE…）驱动；未绑定时仍走内置演示逻辑。
         bool externalDriver;
+        internal bool CanUsePreview => !externalDriver;
         Action externalHitHandler, externalStopHandler;
         Func<int> playerCountSource;
         int playerBoundCount = -1;
@@ -687,7 +688,8 @@ namespace Miscalculation.BattleUI.Validation
 
         void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F2)) SetPreview(!comparison);
+            // 实战由 FightCardView 驱动，切换样张会中断发牌并写入示例点数。
+            if (CanUsePreview && Input.GetKeyDown(KeyCode.F2)) SetPreview(!comparison);
             if (Input.GetKeyDown(KeyCode.F3))
             {
                 SuppressHoverForReview(!suppressHover);
@@ -778,6 +780,7 @@ namespace Miscalculation.BattleUI.Validation
             externalDriver = onHit != null || onStop != null;
             externalHitHandler = onHit;
             externalStopHandler = onStop;
+            if (externalDriver && panel && panel.Visible) panel.SetVisible(false);
         }
 
         public void UnbindExternalFlow()

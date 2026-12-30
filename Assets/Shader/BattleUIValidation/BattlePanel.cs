@@ -159,6 +159,7 @@ namespace Miscalculation.BattleUI.Validation
 
         public void SetVisible(bool value)
         {
+            if (value && table && !table.CanUsePreview) return;
             panel.gameObject.SetActive(value);
             if(value) panel.SetAsLastSibling();
         }
