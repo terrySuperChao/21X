@@ -12,8 +12,7 @@ namespace Miscalculation.BattleUI.Validation
         [SerializeField] Vector2 target;
         public RectTransform Root => root;
         public TextMeshProUGUI Text => text;
-        public const int StatFontSize = 30;
-        const float StatDisplayScale = .84f;
+        public const int StatFontSize = 28;
         [SerializeField] bool fixedTypography;
         [SerializeField] Vector2 baseScale;
 
@@ -34,7 +33,7 @@ namespace Miscalculation.BattleUI.Validation
             if (positionOffset.sqrMagnitude < 1e-8f) positionOffset = Vector2.zero;
         }
 
-        Vector2 ScaleFor(Rect bounds) => fixedTypography ? Vector2.one * StatDisplayScale :
+        Vector2 ScaleFor(Rect bounds) => fixedTypography ? Vector2.one :
             new Vector2(Mathf.Min(baseScale.x,target.x * 1.14f / bounds.width),baseScale.y);
 
         public void Set(string value)
@@ -88,7 +87,7 @@ namespace Miscalculation.BattleUI.Validation
             Vector2 centered=Vector2.Scale(ink.center,scale)+rect.anchoredPosition;
             Vector2 size=Vector2.Scale(ink.size,scale);
             return centered.sqrMagnitude<.01f && (fixedTypography ?
-                Text.fontSize==StatFontSize && scale==Vector2.one*StatDisplayScale : (size-target).sqrMagnitude<.01f);
+                Text.fontSize==StatFontSize && scale==Vector2.one : (size-target).sqrMagnitude<.01f);
         }
     }
 }
