@@ -19,7 +19,7 @@ namespace Miscalculation.BattleUI.Validation
         internal void BeginCardDrag(CardView card, PointerEventData pointer)
         {
             if (draggedCard || pointer.button != PointerEventData.InputButton.Left ||
-                !InsideGame(pointer.position) ||
+                !InsideGame(pointer.position, pointer.pressEventCamera) ||
                 !RectTransformUtility.ScreenPointToLocalPointInRectangle(cardDragLayer,
                     pointer.pressPosition, pointer.pressEventCamera, out var press))
                 return;
@@ -40,7 +40,7 @@ namespace Miscalculation.BattleUI.Validation
         internal void MoveDraggedCard(CardView card, PointerEventData pointer)
         {
             if (draggedCard != card || dragPointer != pointer.pointerId || cardReturning) return;
-            if (!InsideGame(pointer.position))
+            if (!InsideGame(pointer.position, pointer.pressEventCamera))
             {
                 StartCardReturn();
                 return;
@@ -50,9 +50,10 @@ namespace Miscalculation.BattleUI.Validation
                 card.impactVisual.anchoredPosition = local + grabOffset;
         }
 
-        bool InsideGame(Vector2 point) =>
+        // 正式桌面使用相机画布，边界检查和拖动坐标换算共用按下时的事件相机。
+        bool InsideGame(Vector2 point, Camera eventCamera) =>
             point.x >= 0 && point.x < Screen.width && point.y >= 0 && point.y < Screen.height &&
-            RectTransformUtility.RectangleContainsScreenPoint(surface, point);
+            RectTransformUtility.RectangleContainsScreenPoint(surface, point, eventCamera);
 
         internal void EndCardDrag(CardView card, PointerEventData pointer)
         {

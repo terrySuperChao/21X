@@ -27,6 +27,18 @@ namespace Miscalculation.BattleUI.Validation
             rankColor = suitArt.rankColor;
         }
 
+        // 仅在实战首次覆盖参考牌时读取。F2 恢复预制体中的牌值，不缓存整套图层。
+        internal void ReadBinding(BattleCardArt art, out int value, out BattleCardSuit cardSuit)
+        {
+            value = 0;
+            cardSuit = default;
+            for (int i = 0; i < art.ranks.Length; ++i)
+                if (rank.sprite == art.ranks[i].digit) { value = i + 2; break; }
+            for (int i = 0; i < art.suits.Length; ++i)
+                if (suit.sprite == art.suits[i].monochrome) { cardSuit = (BattleCardSuit)i; return; }
+            value = 0;
+        }
+
         public void ApplyPalette(float active)
         {
             var digitColor = Color.Lerp(Color.black, rankColor, active);

@@ -24,6 +24,8 @@ namespace Miscalculation.BattleUI.Validation
         public int ShowcaseDrawCount => comparison ? dealt : 0;
         [SerializeField] RectTransform surface, cards, confirm;
         [SerializeField] RectTransform playerDeck, opponentDeck;
+        [SerializeField] BattleCardArt cardArt;
+        [SerializeField] Image[] deckBacks;
         [SerializeField] Button cancelConfirm, acceptConfirm;
         [SerializeField] CardMotionPlayer cardPlayer;
         bool suppressHover;
@@ -69,16 +71,17 @@ namespace Miscalculation.BattleUI.Validation
         {
             public RectTransform target;
             public CardView card;
-            public CardFace artwork, liveArtwork;
+            public BattleCardFace artwork, liveArtwork;
             public Halo halo;
             [NonSerialized] public Quaternion referenceRotation;
             [NonSerialized] public Vector2 visualOffset;
             [NonSerialized] public Vector2 homeAnchored;
-            [NonSerialized] public CardFace current;
-            // 实战模式按真实手牌替换牌面前的样张 sprite，用于切回参考样张时还原。
-            [NonSerialized] public Sprite[] sampleSprites;
-            public CardFace Face => current ?? artwork;
-            public GameObject front => Face.root;
+            [NonSerialized] public BattleCardFace current;
+            [NonSerialized] public float tint;
+            [NonSerialized] public int referenceRank;
+            [NonSerialized] public BattleCardSuit referenceSuit;
+            public BattleCardFace Face => current ? current : artwork;
+            public GameObject front => Face.gameObject;
 
             public void CaptureHome()
             {
@@ -87,14 +90,6 @@ namespace Miscalculation.BattleUI.Validation
                 homeAnchored = target ? target.anchoredPosition : Vector2.zero;
             }
         }
-        [Serializable]
-        sealed class CardFace
-        {
-            public GameObject root;
-            public Image rank, suit, illustration, coloredRank, coloredSuit, coloredIllustration, portraitBacking;
-            public bool layerColoredInk;
-        }
-
         [Serializable]
         sealed class ButtonSkin
         {
@@ -169,6 +164,9 @@ namespace Miscalculation.BattleUI.Validation
                 !book || !notebookDivider || !goldMask || !goldLine || !pointGlow || pointText?.Text == null ||
                 !doodle || !tabletopShadow || !glass || !ice || !cardDragLayer)
                 issue = "战斗 Prefab 缺少火机、点数本、环境或动效层引用。";
+            else if (!cardArt || !cardArt.IsComplete || deckBacks == null || deckBacks.Length == 0 ||
+                !Array.TrueForAll(deckBacks, image => image))
+                issue = "战斗 Prefab 缺少扑克牌小图素材或牌堆引用。";
             else if (player.Length != 6 || opponent.Length != 6 || showcaseDraws.Length != 2 ||
                 !Array.TrueForAll(player, SlotBound) || !Array.TrueForAll(opponent, SlotBound) ||
                 !Array.TrueForAll(showcaseDraws, SlotBound) || resource.Length != 4 ||
@@ -182,7 +180,8 @@ namespace Miscalculation.BattleUI.Validation
         }
 
         static bool SlotBound(CardSlot slot) => slot != null && slot.target && slot.card &&
-            slot.artwork != null && slot.artwork.root && slot.halo != null && slot.halo.target && slot.halo.glow;
+            slot.card.faceImage && slot.card.backImage && slot.artwork && slot.artwork.HasLayers &&
+            (!slot.liveArtwork || slot.liveArtwork.HasLayers) && slot.halo != null && slot.halo.target && slot.halo.glow;
 
         // 四张侧纸的斜线边缘透明，且会被中卡、图标和数字遮挡。
         // 按 resource 顺序，每 2.5% 可见墨量记录一次沿对角线的裁切位置。

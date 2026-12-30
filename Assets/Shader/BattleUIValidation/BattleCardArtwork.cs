@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -5,21 +6,54 @@ namespace Miscalculation.BattleUI.Validation
 {
     public sealed partial class BattleTable
     {
-        static readonly Color CardInk = new Color(.055f,.047f,.05f);
+        // 仅在开局分配。独立的美术随机源不消耗发牌随机数，刷新、换边和翻面沿用原图。
+        readonly System.Random cardRoundSeeds = new System.Random();
+        bool cardArtReady;
+
+        void StartCardArtRound()
+        {
+            ApplyCardArtRound(cardRoundSeeds.Next());
+            cardArtReady = true;
+        }
+
+        void ApplyCardArtRound(int seed)
+        {
+            var random = new System.Random(seed);
+            var deckBack = cardArt.backs[random.Next(cardArt.backs.Length)];
+            foreach (var back in deckBacks) back.sprite = deckBack;
+            AssignCardArt(player, deckBack, random);
+            AssignCardArt(opponent, deckBack, random);
+            AssignCardArt(showcaseDraws, deckBack, random);
+        }
+
+        void AssignCardArt(CardSlot[] slots, Sprite deckBack, System.Random random)
+        {
+            foreach (var slot in slots)
+            {
+                slot.card.backImage.sprite = deckBack;
+                slot.card.faceImage.sprite = cardArt.papers[random.Next(cardArt.papers.Length)];
+            }
+        }
 
         static void TintSlot(CardSlot slot, float tint)
         {
+            // 暗牌也记住当前行动色，翻面发生在 Update 之后时仍能在第一帧正确上色。
+            slot.tint = tint;
             if (!slot.card.gameObject.activeSelf) return;
             bool face = !slot.card.backImage.enabled;
             if (slot.front.activeSelf != face) slot.front.SetActive(face);
             if (!face) return;
-            TableUI.SetAlpha(slot.Face.illustration,slot.Face.layerColoredInk ? 1 : 1-tint);
-            TableUI.SetAlpha(slot.Face.coloredIllustration,tint);
-            var ink = TableUI.Alpha(CardInk,1-tint);
-            if (slot.Face.rank.color != ink) slot.Face.rank.color = ink;
-            if (slot.Face.suit.color != ink) slot.Face.suit.color = ink;
-            TableUI.SetAlpha(slot.Face.coloredRank,tint);
-            TableUI.SetAlpha(slot.Face.coloredSuit,tint);
+            slot.Face.ApplyPalette(tint);
+            // Red encodes saturation for the shared paper material. Alpha remains the UI opacity.
+            var paper = slot.card.faceImage;
+            var saturation = new Color(tint, 1, 1, paper.color.a);
+            if (paper.color != saturation) paper.color = saturation;
+        }
+
+        static void ShowCardFront(CardSlot slot)
+        {
+            slot.card.ShowFace();
+            TintSlot(slot, slot.tint);
         }
 
         static bool IsCardCanonical(CardSlot slot)
@@ -27,9 +61,10 @@ namespace Miscalculation.BattleUI.Validation
             var root = slot.card.motionRoot;
             var visual = slot.card.impactVisual;
             var size = new Vector2(CardWidth, CardHeight);
+            var artSize = new Vector2(164, 232);
             return root.sizeDelta == size && visual.sizeDelta == size && root.localScale == Vector3.one &&
-                visual.localScale == Vector3.one && slot.card.faceImage.rectTransform.sizeDelta == size &&
-                slot.card.backImage.rectTransform.sizeDelta == size;
+                visual.localScale == Vector3.one && slot.card.faceImage.rectTransform.sizeDelta == artSize &&
+                slot.card.backImage.rectTransform.sizeDelta == artSize;
         }
 
         public bool AllVisibleCardsCanonical()
@@ -75,23 +110,12 @@ namespace Miscalculation.BattleUI.Validation
 
         internal bool ShowcaseCardFaceGeometry()
         {
-            foreach (var slot in player)
-            {
-                var rank = slot.Face.rank.rectTransform;
-                var suit = slot.Face.suit.rectTransform;
-                float gap = rank.anchoredPosition.y - rank.rect.height*.5f -
-                    (suit.anchoredPosition.y + suit.rect.height*.5f);
-                if (gap < 2.9f || Mathf.Abs(slot.Face.coloredIllustration.rectTransform.anchoredPosition.x-CardWidth*.5f) > 1)
-                    return false;
-                if (!slot.Face.portraitBacking.enabled) continue;
-                string source = slot.Face.suit.sprite.name.Split('_')[1];
-                var backing = slot.Face.portraitBacking.rectTransform;
-                if (slot.Face.portraitBacking.sprite.name != "icon_"+source+"_01" ||
-                    backing.anchoredPosition.x-backing.rect.width*.5f -
-                    (suit.anchoredPosition.x+suit.rect.width*.5f) < 2f) return false;
-            }
-            return true;
+            return Array.TrueForAll(player, Aligned) && Array.TrueForAll(opponent, Aligned) &&
+                Array.TrueForAll(showcaseDraws, Aligned);
         }
+
+        static bool Aligned(CardSlot slot) => slot.artwork.HasAlignedLayers() &&
+            (!slot.liveArtwork || slot.liveArtwork.HasAlignedLayers());
 
         internal bool HeartCardHoverClearsCorner()
         {
@@ -103,26 +127,10 @@ namespace Miscalculation.BattleUI.Validation
 
         internal bool SpecialCardArtworkAligned()
         {
-            return ArtworkAnchorMatches(player[4].Face,new Vector2(151,188),new Vector2(150,184)) &&
-                ArtworkAnchorMatches(opponent[4].Face,new Vector2(151,188),new Vector2(150,184)) &&
-                ArtworkAnchorMatches(player[5].Face,new Vector2(170,79),new Vector2(183,192)) &&
-                ArtworkAnchorMatches(opponent[5].Face,new Vector2(170,79),new Vector2(183,192));
-        }
-
-        static bool ArtworkAnchorMatches(CardFace slot,Vector2 monoAnchor,Vector2 activeAnchor)
-        {
-            float monoScale = slot.illustration.rectTransform.rect.width/slot.illustration.sprite.rect.width;
-            float activeScale = slot.coloredIllustration.rectTransform.rect.width/slot.coloredIllustration.sprite.rect.width;
-            return Mathf.Approximately(monoScale,activeScale) &&
-                (ArtworkAnchor(slot.illustration,monoAnchor)-ArtworkAnchor(slot.coloredIllustration,activeAnchor)).sqrMagnitude < .01f;
-        }
-
-        static Vector2 ArtworkAnchor(Image image,Vector2 sourcePosition)
-        {
-            var rect = image.rectTransform;
-            Vector2 texture = image.sprite.rect.size;
-            return rect.anchoredPosition+Vector2.Scale(rect.rect.size,
-                new Vector2(sourcePosition.x/texture.x-.5f,.5f-sourcePosition.y/texture.y));
+            return player[4].Face.Matches(cardArt, 13, BattleCardSuit.Hearts, playerActive) &&
+                opponent[4].Face.Matches(cardArt, 13, BattleCardSuit.Hearts, !playerActive) &&
+                player[5].Face.Matches(cardArt, 14, BattleCardSuit.Spades, playerActive) &&
+                opponent[5].Face.Matches(cardArt, 14, BattleCardSuit.Spades, !playerActive);
         }
     }
 }
