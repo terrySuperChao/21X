@@ -786,8 +786,8 @@ MonoBehaviour:
       liftPx: 25
       shadowPx: 25
     flight:
-      durationMs: 405
-      arcPx: 128
+      durationMs: 300
+      arcPx: 30
       lateralPx: 24
       startRotationDeg: 11
       spinDeg: 17
@@ -798,18 +798,18 @@ MonoBehaviour:
       squashX: 0.965
       squashY: 1.04
       overshoot: 1.014
-      slidePx: 28
-      scatterXPx: 5
-      scatterYPx: 3
-      rotationJitterDeg: 1.1
+      slidePx: 30
+      scatterXPx: 15
+      scatterYPx: 21
+      rotationJitterDeg: 12
       angularInertiaDeg: 2.8
-      impactHoldMs: 25
+      impactHoldMs: 15
       tableNudgePx: 2.2
     flip:
       mode: afterLand
       style: centerFold
-      durationMs: 232
-      midpointHoldMs: 22
+      durationMs: 210
+      midpointHoldMs: 20
       minScaleX: 0.045
       skewDeg: 4.5
       liftPx: 11
@@ -817,7 +817,7 @@ MonoBehaviour:
       flightStart: 0.59
       easing: easeInOutSine
     sequence:
-      dealGapMs: 125
+      dealGapMs: 90
       revealGapMs: 190
       npcThinkMs: 355
       inputUnlockMs: 42
@@ -9627,37 +9627,37 @@ MonoBehaviour:
     schemaVersion: 1
     motionVersion: 1.0.3
     algorithmVersion: card-deal-v1.0.3-contact-friction-targeted-sequence
-    profileId: card.battle.default
-    name: "\u5229\u843D\u8D4C\u684C"
+    profileId: card.level-select.default
+    name: "\u5173\u5361\u9009\u724C"
     draw:
       anticipationMs: 72
       liftPx: 25
       shadowPx: 25
     flight:
-      durationMs: 365
-      arcPx: 150
+      durationMs: 300
+      arcPx: 30
       lateralPx: 24
       startRotationDeg: 11
       spinDeg: 17
       startScale: 0.96
       easing: easeOutCubic
     land:
-      durationMs: 220
+      durationMs: 205
       squashX: 0.965
       squashY: 1.04
       overshoot: 1.014
-      slidePx: 24
-      scatterXPx: 13
-      scatterYPx: 7
-      rotationJitterDeg: 2.4
+      slidePx: 30
+      scatterXPx: 15
+      scatterYPx: 21
+      rotationJitterDeg: 12
       angularInertiaDeg: 2.8
-      impactHoldMs: 25
+      impactHoldMs: 15
       tableNudgePx: 2.2
     flip:
       mode: afterLand
       style: centerFold
-      durationMs: 232
-      midpointHoldMs: 22
+      durationMs: 210
+      midpointHoldMs: 20
       minScaleX: 0.045
       skewDeg: 4.5
       liftPx: 11
@@ -9665,7 +9665,7 @@ MonoBehaviour:
       flightStart: 0.59
       easing: easeInOutSine
     sequence:
-      dealGapMs: 112
+      dealGapMs: 90
       revealGapMs: 190
       npcThinkMs: 355
       inputUnlockMs: 42
@@ -9676,7 +9676,7 @@ MonoBehaviour:
       reflowMs: 190
       maxSpanPx: 850
     effects:
-      dustCount: 7
+      dustCount: 3
       dustVariation: 0.65
       dustSpreadPx: 46
       dustLiftPx: 18
