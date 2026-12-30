@@ -55,6 +55,10 @@ public class FightCardView : MonoBehaviour
     private Miscalculation.BattleUI.Validation.BattleTable.BattleAttributeTexts npcAttributeTexts;
     private float attributeCheckTimer;
 
+    // 金币 / 钻石 UI 元素与数值缓存：来自 PlayerDataMgr，数值变化时才写入 BattleTable。
+    private Miscalculation.BattleUI.Validation.BattleTable.CurrencyTexts currencyTexts;
+    private int moneyCache = -1, diamondCache = -1;
+
     // Start is called before the first frame update
     void Start()
     {
@@ -134,12 +138,13 @@ public class FightCardView : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
-        // 战斗属性由真实 IUser 驱动：低频脏检查，任何逻辑改了攻防血魔都会同步到 BattleTable UI。
+        // 战斗属性由真实 IUser 驱动、金币/钻石由 PlayerDataMgr 驱动：低频脏检查，数值变化才写 UI。
         attributeCheckTimer += Time.deltaTime;
         if (attributeCheckTimer >= 0.1f)
         {
             attributeCheckTimer = 0f;
             this.refreshUserAttributes();
+            this.refreshCurrency();
         }
     }
 
@@ -238,6 +243,12 @@ public class FightCardView : MonoBehaviour
             {
                 this.Table.BindPlayer(() => this.playerHand.Count);
             }
+            // 桌面牌面也来自真实手牌（与点数同源）：避免显示预制体固定样张 10+2 却按真实手牌算 16 点。
+            this.Table.BindCardFaces(
+                index => this.playerHand != null && index >= 0 && index < this.playerHand.Count && this.playerHand[index] != null
+                    ? this.playerHand[index].getValue() : 0,
+                index => this.npcHand != null && index >= 0 && index < this.npcHand.Count && this.npcHand[index] != null
+                    ? this.npcHand[index].getValue() : 0);
             // 界面按钮转交真实流程：要牌 → onDealPokerClick，停牌 → onStopPokerClick。
             this.Table.BindExternalFlow(this.onDealPokerClick, this.onStopPokerClick);
             // 右上角“详情”点击 → 弹出 PopView。
@@ -247,9 +258,12 @@ public class FightCardView : MonoBehaviour
             // 获取 BattleTable 中双方四属性（攻击/防御/血量/魔法值）的 UI 元素。
             this.playerAttributeTexts = this.Table.GetAttributeTexts(true);
             this.npcAttributeTexts = this.Table.GetAttributeTexts(false);
+            // 获取金币 / 钻石 UI 元素（coin_value/Text、item_value/Text）。
+            this.currencyTexts = this.Table.GetCurrencyTexts();
         }
 
         this.refreshUserAttributes();
+        this.refreshCurrency();
         // 切到实战展示并清台（不写 FightDataMgr / FlowState）；点数按真实玩家手牌初始化，
         // 兼容存档停在 waitOperator 等中间状态的续局，随后由 initFlow 的 runFlow() 消息泵继续驱动。
         int playerPoint = this.playerUser != null
@@ -308,6 +322,25 @@ public class FightCardView : MonoBehaviour
             Debug.LogWarning("[FightCardView] read temporary armor failed: " + e.Message);
             return "";
         }
+    }
+
+    // 战斗桌面金币 / 钻石：来自 PlayerDataMgr（与 PlayerInfo 同源），写入 BattleTable 的 coin_value / item_value。
+    private void refreshCurrency()
+    {
+        var table = this.Table;
+        if (table == null || this.currencyTexts.money == null || this.currencyTexts.diamond == null) return;
+        int money, diamond;
+        try {
+            money = PlayerDataMgr.Instance.getMoney();
+            diamond = PlayerDataMgr.Instance.getDiamond();
+        } catch (Exception e) {
+            Debug.LogWarning("[FightCardView] read PlayerDataMgr currency failed: " + e.Message);
+            return;
+        }
+        if (money == this.moneyCache && diamond == this.diamondCache) return;
+        this.moneyCache = money;
+        this.diamondCache = diamond;
+        table.SetCurrencyTexts(money, diamond);
     }
 
     // 战斗桌面“玩家印记/敌人印记”展示数据：ImprintDataMgr 中双方各 3 张装配卡。

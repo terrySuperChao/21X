@@ -75,6 +75,8 @@ namespace Miscalculation.BattleUI.Validation
             [NonSerialized] public Vector2 visualOffset;
             [NonSerialized] public Vector2 homeAnchored;
             [NonSerialized] public CardFace current;
+            // 实战模式按真实手牌替换牌面前的样张 sprite，用于切回参考样张时还原。
+            [NonSerialized] public Sprite[] sampleSprites;
             public CardFace Face => current ?? artwork;
             public GameObject front => Face.root;
 
@@ -257,6 +259,7 @@ namespace Miscalculation.BattleUI.Validation
             ApplyCirclePreset();
             InitializeImprintWidgets();
             BindStatLabels();
+            BindCurrencyLabels();
             SetPreview(true);
         }
 

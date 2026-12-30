@@ -45,6 +45,11 @@ namespace Miscalculation.BattleUI.Validation
         // 外部流程发牌消息序号：twoHandPoker 会把 4 条 DEALPOKER 一次性入队后再由消息泵逐条消费，
         // 此时数据层手牌已是最终张数，不能用 count-1 当槽位，否则每条消息都播同一张牌。
         int externalPlayerDealIndex, externalOpponentDealIndex;
+        // 真实牌面数据源：FightCardView 注入 IPoker.getValue()（index -> 花色*100+点数），
+        // 本程序集不引用 Assembly-CSharp 的 IPoker。牌面与点数同源，避免桌面显示固定样张牌面
+        // （如 num_c_2 + num_d_10 = 12）却按真实手牌显示 16 点。
+        Func<int, int> playerCardValueSource, opponentCardValueSource;
+        readonly Dictionary<string, Sprite> faceSpriteCache = new Dictionary<string, Sprite>();
         // 右上角“详情”按钮（prefab 里只有 RectTransform + TMP 文字，没有可点击组件）：
         // 运行时补透明点击层 + Button，点击后通过外部注入的回调弹 PopView。
         Action detailsClickHandler;
@@ -85,6 +90,92 @@ namespace Miscalculation.BattleUI.Validation
             opponentBoundCount = -1;
         }
 
+        // ==== 真实牌面（与点数同源）====
+        // 外部流程注入双方手牌的 IPoker.getValue()：桌面牌面按真实花色/点数渲染，
+        // 不再显示 prefab 的固定样张（num_c_2 + num_d_10）而与实际点数不符。
+        public void BindCardFaces(Func<int, int> playerValue, Func<int, int> opponentValue)
+        {
+            playerCardValueSource = playerValue;
+            opponentCardValueSource = opponentValue;
+            if (!comparison)
+            {
+                RefreshPlayer();
+                RefreshOpponent();
+            }
+        }
+
+        static readonly string[] SuitCodes = { "", "d", "h", "s", "c" };
+
+        static string RankCode(int rank)
+        {
+            switch (rank)
+            {
+                case 11: return "j";
+                case 12: return "q";
+                case 13: return "k";
+                case 14: return "a";
+                default: return rank.ToString();
+            }
+        }
+
+        void SetFaceSprite(Image image, string path)
+        {
+            if (image == null) return;
+            Sprite sprite;
+            if (!faceSpriteCache.TryGetValue(path, out sprite))
+            {
+                sprite = Resources.Load<Sprite>(path);
+                if (sprite != null) faceSpriteCache[path] = sprite;
+            }
+            if (sprite != null && image.sprite != sprite) image.sprite = sprite;
+        }
+
+        void ApplyCardFaceValue(CardSlot slot, int value)
+        {
+            if (slot == null || slot.artwork == null || comparison || value <= 0) return;
+            int suitCode = value / 100;
+            int rank = value % 100;
+            if (suitCode < 1 || suitCode > 4 || rank < 2 || rank > 14) return;
+            string suit = SuitCodes[suitCode];
+            string rankCode = RankCode(rank);
+            var face = slot.artwork;
+            if (slot.sampleSprites == null)
+            {
+                slot.sampleSprites = new Sprite[] {
+                    face.rank != null ? face.rank.sprite : null,
+                    face.suit != null ? face.suit.sprite : null,
+                    face.illustration != null ? face.illustration.sprite : null,
+                    face.coloredRank != null ? face.coloredRank.sprite : null,
+                    face.coloredSuit != null ? face.coloredSuit.sprite : null,
+                    face.coloredIllustration != null ? face.coloredIllustration.sprite : null,
+                    face.portraitBacking != null ? face.portraitBacking.sprite : null
+                };
+            }
+            string num = "UI/pokers/21x_card_num_" + suit + "_" + rankCode;
+            SetFaceSprite(face.rank, num);
+            SetFaceSprite(face.coloredRank, num);
+            SetFaceSprite(face.suit, "UI/pokers/21x_card_suit_" + suit + "_01");
+            SetFaceSprite(face.coloredSuit, "UI/pokers/21x_card_suit_" + suit + "_02");
+            string iconPrefix = rank > 10 ? "UI/pokers/21x_card_icon_" : "UI/pokers/21x_card_icon_worker_";
+            SetFaceSprite(face.illustration, iconPrefix + rankCode + "_01");
+            SetFaceSprite(face.coloredIllustration, iconPrefix + rankCode + "_02");
+            SetFaceSprite(face.portraitBacking, "UI/pokers/21x_card_icon_" + suit + "_01");
+        }
+
+        void RestoreSampleFace(CardSlot slot)
+        {
+            if (slot == null || slot.artwork == null || slot.sampleSprites == null) return;
+            var face = slot.artwork;
+            var original = slot.sampleSprites;
+            if (face.rank != null) face.rank.sprite = original[0];
+            if (face.suit != null) face.suit.sprite = original[1];
+            if (face.illustration != null) face.illustration.sprite = original[2];
+            if (face.coloredRank != null) face.coloredRank.sprite = original[3];
+            if (face.coloredSuit != null) face.coloredSuit.sprite = original[4];
+            if (face.coloredIllustration != null) face.coloredIllustration.sprite = original[5];
+            if (face.portraitBacking != null) face.portraitBacking.sprite = original[6];
+        }
+
         // 按真实敌方手牌刷新：slot i 对应 IPoker 列表第 i 张（左→右），正反面由 isBack() 决定。
         public void RefreshOpponent()
         {
@@ -106,13 +197,15 @@ namespace Miscalculation.BattleUI.Validation
                 }
                 // 每次刷新都把牌位对齐到目标槽位：动画被中断时牌可能停在牌堆/半路，仅靠 inactive→active 修正不够。
                 if (slot.target) slot.card.motionRoot.anchoredPosition = slot.target.localPosition;
-                ApplyOpponentFace(slot, opponentIsBackSource(i));
+                ApplyOpponentFace(slot, opponentIsBackSource(i), i);
             }
         }
 
-        void ApplyOpponentFace(CardSlot slot, bool isBack)
+        void ApplyOpponentFace(CardSlot slot, bool isBack, int index = -1)
         {
             if (!slot.card.gameObject.activeSelf) slot.card.gameObject.SetActive(true);
+            if (opponentCardValueSource != null && index >= 0)
+                ApplyCardFaceValue(slot, opponentCardValueSource(index));
             slot.current = slot.artwork;
             if (isBack) { slot.card.ShowBack(); slot.front.SetActive(false); }
             else { slot.card.ShowFace(); slot.front.SetActive(true); }
@@ -246,7 +339,12 @@ namespace Miscalculation.BattleUI.Validation
             npcPoints = 13; npcDealt = 0; playerStopped = false; settled = false; npcTurnRoutine = null;
             bool boundOpponent = !showReference && OpponentBound;
             // 参考样张保留 prefab 原始牌位；实战模式我方居中、敌方绑定真实手牌时由 RefreshOpponent 按 isBack 摆放。
-            if (showReference) { RestoreRow(player); RestoreRow(opponent); }
+            if (showReference)
+            {
+                foreach (var slot in player) RestoreSampleFace(slot);
+                foreach (var slot in opponent) RestoreSampleFace(slot);
+                RestoreRow(player); RestoreRow(opponent);
+            }
             else { LayoutHand(player, 2); if (!boundOpponent) LayoutOpponent(2); }
             for (int index = 0; index < 6; index++)
             {
@@ -470,14 +568,14 @@ namespace Miscalculation.BattleUI.Validation
         // 按真实 IPoker.isBack() 播放敌方发牌：isBack 为 true 保持暗牌，否则落定后翻正。
         IEnumerator PlayOpponentCard(CardSlot slot, int slotIndex, bool isBack)
         {
-            ApplyOpponentFace(slot, true);
+            ApplyOpponentFace(slot, true, slotIndex);
             slot.halo.target.gameObject.SetActive(false);
             slot.card.motionRoot.localScale = Vector3.one;
             slot.card.impactVisual.localScale = Vector3.one;
             yield return dealer.Play(slot, slotIndex, false, !isBack);
             slot.card.motionRoot.localScale = Vector3.one;
             slot.card.impactVisual.localScale = Vector3.one;
-            ApplyOpponentFace(slot, isBack);
+            ApplyOpponentFace(slot, isBack, slotIndex);
             slot.halo.target.gameObject.SetActive(true);
         }
 
@@ -542,6 +640,7 @@ namespace Miscalculation.BattleUI.Validation
 
         IEnumerator PlayCard(CardSlot slot,int slotIndex)
         {
+            if (playerCardValueSource != null) ApplyCardFaceValue(slot, playerCardValueSource(slotIndex));
             slot.card.ShowBack();
             slot.front.SetActive(false);
             slot.halo.target.gameObject.SetActive(false);
@@ -759,6 +858,7 @@ namespace Miscalculation.BattleUI.Validation
                 }
                 slot.card.motionRoot.anchoredPosition = slot.target.localPosition;
                 if (!slot.card.gameObject.activeSelf) slot.card.gameObject.SetActive(true);
+                if (playerCardValueSource != null) ApplyCardFaceValue(slot, playerCardValueSource(i));
                 // 保留 ResetSlot 给该牌位选好的牌面（liveArtwork / artwork），只负责翻到正面。
                 if (slot.current == null) slot.current = slot.artwork;
                 slot.card.ShowFace();
@@ -963,6 +1063,57 @@ namespace Miscalculation.BattleUI.Validation
                 entry.start = entry.target = target;
                 entry.age = Preset != null ? Preset.resource : 0f;
             }
+        }
+
+        // ==== 金币 / 钻石展示 ====
+        // 与四属性相同：BattleTable 只提供 UI 元素与写入入口；真实数值由 FightCardView 从 PlayerDataMgr 读取。
+        public struct CurrencyTexts
+        {
+            public TextMeshProUGUI money;
+            public TextMeshProUGUI diamond;
+        }
+
+        static readonly string[] CurrencyParentNames = { "coin_value", "item_value" };
+        readonly HudLabel[] currencyLabels = new HudLabel[2];
+
+        void BindCurrencyLabels()
+        {
+            for (int i = 0; i < CurrencyParentNames.Length; i++)
+            {
+                HudLabel found = null;
+                if (placedLabels != null)
+                {
+                    for (int j = 0; j < placedLabels.Length; j++)
+                    {
+                        var candidate = placedLabels[j];
+                        if (candidate?.Text == null || candidate.Text.transform.parent == null) continue;
+                        if (candidate.Text.transform.parent.name == CurrencyParentNames[i])
+                        {
+                            found = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (found == null && placedLabels != null && 16 + i < placedLabels.Length)
+                    found = placedLabels[16 + i];
+                currencyLabels[i] = found;
+            }
+        }
+
+        /// <summary>暴露金币 / 钻石 TMP 文本元素（coin_value/Text、item_value/Text）。</summary>
+        public CurrencyTexts GetCurrencyTexts()
+        {
+            return new CurrencyTexts {
+                money = currencyLabels[0]?.Text,
+                diamond = currencyLabels[1]?.Text
+            };
+        }
+
+        /// <summary>写入金币 / 钻石文本（通过 HudLabel.Set 保持墨迹居中锚点与统一字号）。</summary>
+        public void SetCurrencyTexts(int money, int diamond)
+        {
+            if (currencyLabels[0] != null) currencyLabels[0].Set(money.ToString());
+            if (currencyLabels[1] != null) currencyLabels[1].Set(diamond.ToString());
         }
 
         sealed class CardMotionSequenceAdapter
