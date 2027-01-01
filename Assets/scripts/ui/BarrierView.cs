@@ -196,6 +196,7 @@ public class BarrierView : MonoBehaviour, IBaseView
             this.levelDealRoutine = null;
         }
 
+        modeContainer.SetActive(false);
         this.hideDealCards(this.levelDealPublic);
         this.hideDealCards(this.levelDealHand);
     }
@@ -363,30 +364,28 @@ public class BarrierView : MonoBehaviour, IBaseView
             }
             IPoker poker = pokers[i];
 
-            GameObject mode = this.modeContainer.transform.GetChild(i).gameObject;
-
-            GameObject modeImage = mode.transform.Find("modeTitle/modeImage").gameObject;
-            ImageUnit.loadSmallSuitImage(modeImage, poker);
-
-            GameObject modeTitle = mode.transform.Find("modeTitle/modeTitle").gameObject;
-            ImageUnit.loadModeTitle(modeTitle, poker);
-
-            GameObject matchImageA = mode.transform.Find("matchImage/matchImageA").gameObject;
-            ImageUnit.loadSmallSuitImage(matchImageA, poker); 
+            // 只在公共牌落定或恢复时同步。标题与双花色共用牌心，确认按钮仍在原位。
+            var header = modeContainer.transform.GetChild(i).Find("cardHeader");
+            var card = levelDealPublic.cards[i].motionRoot;
+            header.SetPositionAndRotation(card.position, card.rotation);
+            ImageUnit.loadSmallSuitImage(header.Find("modeTitle/modeImage").gameObject, poker);
+            ImageUnit.loadModeTitle(header.Find("modeTitle/modeTitle").gameObject, poker);
+            ImageUnit.loadSmallSuitImage(header.Find("matchImage/matchImageA").gameObject, poker);
+            header.gameObject.SetActive(true);
         }
         this.modeContainer.SetActive(true);
     }
 
     private void setModeContentSuit(GameObject mode,IPoker poker) {
-        GameObject matchImageB = mode.transform.Find("matchImage/matchImageB").gameObject;
+        GameObject matchImageB = mode.transform.Find("cardHeader/matchImage/matchImageB").gameObject;
         ImageUnit.loadSmallSuitImage(matchImageB, poker);
     }
 
     private void setModeContentState(GameObject mode,bool state) {
-        GameObject modeTitle = mode.transform.Find("modeTitle/modeImage").gameObject;
+        GameObject modeTitle = mode.transform.Find("cardHeader/modeTitle/modeImage").gameObject;
         modeTitle.SetActive(!state);
 
-        GameObject matchImageB = mode.transform.Find("matchImage/matchImageB").gameObject;
+        GameObject matchImageB = mode.transform.Find("cardHeader/matchImage/matchImageB").gameObject;
         matchImageB.transform.parent.gameObject.SetActive(state);
 
         GameObject okBtn = mode.transform.Find("okBtn").gameObject;
@@ -734,6 +733,9 @@ public class BarrierView : MonoBehaviour, IBaseView
 
             //先隐藏旧牌面，避免从牌堆起飞前露出上一轮的牌。
             sequence.cards[i].gameObject.SetActive(false);
+            // 只收起被换掉的公共牌标题，不提前显示新牌信息，也不打断已配对列。
+            if (type == BarrierDealType.npc)
+                modeContainer.transform.GetChild(i).Find("cardHeader").gameObject.SetActive(false);
             // 沿用 PlaySubset 的默认种子。新页面里的实例编号不同，必须用本次重发的编号。
             var card = sequence.cards[i];
             string seed = sequence.stage.coordinateRoot.name + ":slot:" + i + ":card:" + card.GetInstanceID();
