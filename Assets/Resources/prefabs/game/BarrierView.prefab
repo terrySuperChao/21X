@@ -799,9 +799,9 @@ MonoBehaviour:
       squashY: 1.04
       overshoot: 1.014
       slidePx: 30
-      scatterXPx: 15
-      scatterYPx: 21
-      rotationJitterDeg: 12
+      scatterXPx: 9
+      scatterYPx: 9
+      rotationJitterDeg: 9
       angularInertiaDeg: 2.8
       impactHoldMs: 15
       tableNudgePx: 2.2
@@ -9646,9 +9646,9 @@ MonoBehaviour:
       squashY: 1.04
       overshoot: 1.014
       slidePx: 30
-      scatterXPx: 15
-      scatterYPx: 21
-      rotationJitterDeg: 12
+      scatterXPx: 9
+      scatterYPx: 9
+      rotationJitterDeg: 9
       angularInertiaDeg: 2.8
       impactHoldMs: 15
       tableNudgePx: 2.2
