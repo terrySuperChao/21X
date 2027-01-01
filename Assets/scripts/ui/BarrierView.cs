@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Miscalculation.CharacterLobby;
 using Miscalculation.BattleUI;
 using Miscalculation.Motion.Card;
+using Miscalculation.Motion.LevelSelect;
 using Miscalculation.Motion.DebugConsole;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -18,6 +19,7 @@ public class BarrierView : MonoBehaviour, IBaseView
     public GameObject refreshPlayerPokerNum;
     public GameObject title;
     public GameObject desc;
+    public Texture2D interactionNoise;
     public GameObject levelPublic;
     public GameObject levelHand;
     public GameObject console;
@@ -217,6 +219,9 @@ public class BarrierView : MonoBehaviour, IBaseView
             IPoker poker = pokers[i];
             GameObject gameObject = sequence.cards[i].gameObject;
             var content = gameObject.GetComponent<BarrierPoker>();
+            // 重发时保留已配对卡的绑定和过渡层，避免在重建中间闪回完整彩图。
+            if (ReferenceEquals(content.getPoker(), poker) && poker != null && poker.getValue() != 0) continue;
+            if (content.TryGetComponent<BarrierHandMotion>(out var hand)) hand.ResetForDeal();
             content.loadPokerRes(poker);
             if (inkLight && paperLight) content.BindLight(inkLight.target.material, paperLight.target.material);
         }
@@ -257,10 +262,18 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     private void setCardDraggable()
     {
-        for (int i = 0; i < this.levelDealHand.cards.Length; i++)
+        var settings = console.GetComponent<GlobalMotionDebugConsole>().levelInteraction;
+        settings.Validate();
+        foreach (var card in levelDealPublic.cards)
         {
-            Vector3 initPos = this.levelDealHand.stage.targetSlots[i].position;
-            this.addDealCardDrag(this.levelDealHand.cards[i].gameObject, initPos);
+            if (!card.TryGetComponent<LevelCardDropTarget>(out var target))
+                target = card.gameObject.AddComponent<LevelCardDropTarget>();
+            target.feedbackVisual = card.GetComponent<BarrierPoker>().interactionVisual;
+        }
+        for (int i = 0; i < levelDealHand.cards.Length; i++)
+        {
+            var hand = levelDealHand.cards[i].GetComponent<BarrierPoker>();
+            addDealCardDrag(hand, settings, (uint)(170 + i));
         }
     }
 
@@ -305,122 +318,98 @@ public class BarrierView : MonoBehaviour, IBaseView
         okBtn.SetActive(state);
     }
 
-    private void resetLevelDealHandState(GameObject gameObject) {
-        for (int j = 0; j < this.levelDealHand.cards.Length; j++)
-        {
-            GameObject handGameObject = this.levelDealHand.cards[j].gameObject;
-            if (handGameObject != gameObject)
-            {
-                handGameObject.transform.localRotation = Quaternion.identity;
-                handGameObject.GetComponent<DraggableUI>().resetInitPos();
-                handGameObject.GetComponent<BarrierPoker>().setSelected(false);
-            }
-        }
-    }
+    private BarrierHandMotion grabbedHand;
+    private BarrierHandMotion pairedHand;
+    private BarrierPoker pairedPublic;
+    private int pairedColumn;
 
-    private void bindMatchLevelDealHand() {
-        GameObject npcPoker = this.getDealCard(this.levelDealPublic, BarrierDataMgr.Instance.getMatchPointA());
-        GameObject playerPoker = this.getDealCard(this.levelDealHand, BarrierDataMgr.Instance.getMatchPointB());
-        this.setMatchLevelDealHand(playerPoker, npcPoker);
-    }
-
-    private void setMatchLevelDealHand(GameObject playerPoker, GameObject npcPoker)
+    private void bindMatchLevelDealHand()
     {
-        if (playerPoker == null || npcPoker == null)
-        {
-            return;
-        }
-
-        // 在桌面局部坐标中让出后牌的点数和花色，避免分辨率或 Canvas 缩放改变露角宽度。
-        playerPoker.transform.localRotation = Quaternion.identity;
-        playerPoker.transform.localPosition = npcPoker.transform.localPosition + Vector3.right * 36f;
-
-        //先选中再走业务逻辑，中途即使抛异常，选中态也不会丢
-        this.setPokerSelected(npcPoker, true);
-        this.setPokerSelected(playerPoker, true);
-       
-        int index = 0;
-        CardView[] cards = this.levelDealPublic.cards;
-        for (int i = 0; i < cards.Length; i++)
-        {
-            if (cards[i].gameObject == npcPoker) {
-                index = i;
-                break;
-            }
-        }
-        
-        GameObject modeGameObject = this.modeContainer.transform.GetChild(index).gameObject;
-        this.setModeContentState(modeGameObject, true);
-        this.setModeContentSuit(modeGameObject, playerPoker.GetComponent<BarrierPoker>().getPoker());
-        this.resetLevelDealHandState(playerPoker);
+        var data = BarrierDataMgr.Instance;
+        var npc = getDealCard(levelDealPublic, data.getMatchPointA());
+        var hand = getDealCard(levelDealHand, data.getMatchPointB());
+        if (npc && hand) SetPair(hand.GetComponent<BarrierHandMotion>(), npc.GetComponent<BarrierPoker>(), true);
     }
 
-    private void addDealCardDrag(GameObject card, Vector3 initPos)
+    private void SetPair(BarrierHandMotion hand, BarrierPoker npc, bool restoring)
     {
-        if (card == null) {
-            return;
-        }
+        if (pairedHand && pairedHand != hand) pairedHand.Return();
+        pairedHand = hand;
+        pairedPublic = npc;
+        pairedColumn = Array.IndexOf(levelDealPublic.cards, npc.card);
+        hand.Attach(npc.GetComponent<LevelCardDropTarget>(), restoring);
+        ShowPair();
+    }
 
-        DraggableUI drag = card.GetComponent<DraggableUI>();
-        if (drag == null) {
-            drag = card.AddComponent<DraggableUI>();
-        }
-        drag.initPos(initPos);
-        //演示牌没有对局的匹配流程：按下选中，松手必弹回原位并取消选中。
-        drag.setDownCallBack((GameObject gameObject) => {
-            if (InputLocked) return false;
-            CardView[] cards = this.levelDealPublic.cards;
-            for (int i = 0; i < cards.Length; i++)
-            {
-                this.setPokerSelected(cards[i].gameObject, false);
-            }
+    // 抓取另一张牌期间暂时收起提示。落空时仅恢复旧配对的显示，不再次提交配对。
+    private void ShowPair()
+    {
+        if (!pairedHand || !pairedPublic) return;
+        pairedPublic.setSelected(true);
+        var mode = modeContainer.transform.GetChild(pairedColumn).gameObject;
+        setModeContentState(mode, true);
+        setModeContentSuit(mode, pairedHand.GetComponent<BarrierPoker>().getPoker());
+    }
 
-            for (int i = 0; i < 3; i++)
+    private bool CanDrag => !InputLocked && levelDealRoutine == null && refreshDealRoutine == null;
+
+    private void addDealCardDrag(BarrierPoker poker, LevelSelectMotionProfile settings, uint seed)
+    {
+        var card = poker.gameObject;
+        var drag = card.GetComponent<DraggableUI>();
+        if (!drag) drag = card.AddComponent<DraggableUI>();
+        var motion = card.GetComponent<BarrierHandMotion>();
+        if (!motion) motion = card.AddComponent<BarrierHandMotion>();
+        motion.Bind(poker, controller, settings, interactionNoise, seed);
+        drag.dragMoved = motion.Drag;
+        drag.setDownCallBack(_ => {
+            if (!CanDrag || grabbedHand) return false;
+            grabbedHand = motion;
+            if (pairedPublic)
             {
-                this.setModeContentState(this.modeContainer.transform.GetChild(i).gameObject,false);
+                pairedPublic.setSelected(false);
+                setModeContentState(modeContainer.transform.GetChild(pairedColumn).gameObject, false);
             }
-            this.setPokerSelected(gameObject, true);
-            gameObject.transform.localRotation = Quaternion.identity;
+            motion.Press();
             return true;
         });
 
-        drag.setUpCallBack((GameObject gameObject) => {
-            if (InputLocked) return false;
-            CardView[] cards = this.levelDealPublic.cards;
-            for (int i = 0; i < cards.Length; i++)
+        drag.setUpCallBack(_ => {
+            grabbedHand = null;
+            if (!CanDrag)
             {
-                GameObject npcPoker = cards[i].gameObject;
-                Vector3 pointLocal1 = npcPoker.transform.InverseTransformPoint(gameObject.transform.position);
-                Vector3 pointLocal2 = npcPoker.transform.InverseTransformPoint(npcPoker.transform.position);
-                float scaleX = npcPoker.GetComponent<RectTransform>().localScale.x;
-                float scaleY = npcPoker.GetComponent<RectTransform>().localScale.y;
-                float pokerWidth = npcPoker.GetComponent<RectTransform>().rect.width;
-                float pokerHeight = npcPoker.GetComponent<RectTransform>().rect.height;
-                if (pointLocal2.x - pokerWidth * scaleX / 2 < pointLocal1.x &&
-                    pointLocal2.x + pokerWidth * scaleX / 2 > pointLocal1.x &&
-                    pointLocal2.y - pokerHeight * scaleY / 2 < pointLocal1.y &&
-                    pointLocal2.y + pokerHeight * scaleY / 2 > pointLocal1.y)
+                if (motion == pairedHand) SetPair(motion, pairedPublic, true);
+                else { motion.Return(); ShowPair(); }
+                return true;
+            }
+            // 点击上层手牌直接撤回。只有实际拖动才尝试按原牌心判定换列或换牌。
+            if (drag.HasDragged)
+            {
+                foreach (var npc in levelDealPublic.cards)
                 {
-                    int matchPointA = this.getPokerValue(npcPoker);
-                    int matchPointB = this.getPokerValue(gameObject);
-                    int pokerPosX = (int)gameObject.transform.position.x;
-                    int pokerPosY = (int)gameObject.transform.position.y;
-                    GameReqMgr.Instance.requestMatchPoker(matchPointA, matchPointB, pokerPosX, pokerPosY);
+                    var point = npc.motionRoot.InverseTransformPoint(card.transform.position);
+                    var half = npc.motionRoot.rect.size * .5f;
+                    var scale = npc.motionRoot.localScale;
+                    if (Mathf.Abs(point.x) >= half.x * scale.x || Mathf.Abs(point.y) >= half.y * scale.y) continue;
 
-                    this.setMatchLevelDealHand(gameObject, npcPoker);
+                    var target = npc.GetComponent<BarrierPoker>();
+                    var release = card.transform.position;
+                    GameReqMgr.Instance.requestMatchPoker(target.getPoker().getValue(), poker.getPoker().getValue(),
+                        (int)release.x, (int)release.y);
+                    SetPair(motion, target, false);
                     return true;
                 }
             }
-
-            if (BarrierDataMgr.Instance.getMatchPointB() == this.getPokerValue(gameObject)){
+            if (pairedHand == motion)
+            {
                 GameReqMgr.Instance.requestUnMatchPoker();
+                pairedHand = null;
+                pairedPublic = null;
             }
-
-            //没匹配上，牌会弹回原位：取消选中
-            this.setPokerSelected(gameObject, false);
-            return false;
+            motion.Return();
+            ShowPair();
+            return true;
         });
-        
     }
 
     //playerPokers 的牌是 Poker 组件，演示牌/新版牌是 BarrierPoker，统一在这里取牌值，避免GetComponent<BarrierPoker>()在旧牌上空引用。
@@ -562,6 +551,13 @@ public class BarrierView : MonoBehaviour, IBaseView
         EventDispatcher.Instance.off(GameConst.UPDATE_PLAYER_INFO, RefreshPlayerInk);
         EventDispatcher.Instance.off(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
         if (controller) controller.ExitCompleted -= completeExit;
+        grabbedHand = null;
+        if (levelDealHand)
+        {
+            foreach (var item in levelDealHand.cards)
+                if (item && item.TryGetComponent<BarrierHandMotion>(out var motion)) motion.SettleForHide();
+            ShowPair();
+        }
         waitingForExit = false;
         exitTarget = null;
     }
@@ -706,7 +702,7 @@ public class BarrierView : MonoBehaviour, IBaseView
                 ? BarrierDataMgr.Instance.getMatchPointA()
                 : BarrierDataMgr.Instance.getMatchPointB();
             GameObject matchedPoker = this.getDealCard(sequence, matchPoint);
-            if (matchedPoker != null) {
+            if (matchedPoker != null && !matchedPoker.GetComponent<BarrierPoker>().selected.enabled) {
                 this.setPokerSelected(matchedPoker, true);
             }
         }

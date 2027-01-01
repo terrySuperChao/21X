@@ -3,6 +3,10 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 public class DraggableUI : MonoBehaviour,IDragHandler, IPointerDownHandler, IPointerUpHandler
 {
+    public Action dragMoved;
+    public bool HasDragged { get; private set; }
+    private bool pressed;
+    private int pointerId;
     private Vector3 _offset;
     private Vector3 _initPos;
     private bool _hasInitPos;
@@ -37,7 +41,7 @@ public class DraggableUI : MonoBehaviour,IDragHandler, IPointerDownHandler, IPoi
 
     public void OnPointerDown(PointerEventData eventData)
     {
-        if (this.rectTransform == null) {
+        if (pressed || eventData.button != PointerEventData.InputButton.Left || this.rectTransform == null) {
             return;
         }
         
@@ -48,15 +52,14 @@ public class DraggableUI : MonoBehaviour,IDragHandler, IPointerDownHandler, IPoi
             this._offset = Vector3.zero;
         }
 
-        if (this._downCallBack != null)
-        {
-            this._downCallBack(this.gameObject);
-        }
+        pointerId = eventData.pointerId;
+        HasDragged = false;
+        pressed = _downCallBack == null || _downCallBack(gameObject);
     }
 
     public void OnDrag(PointerEventData eventData)
     {
-        if (this.rectTransform == null) {
+        if (!pressed || eventData.pointerId != pointerId || this.rectTransform == null) {
             return;
         }
         
@@ -70,11 +73,17 @@ public class DraggableUI : MonoBehaviour,IDragHandler, IPointerDownHandler, IPoi
 
         if (RectTransformUtility.ScreenPointToWorldPointInRectangle(this.rectTransform, eventData.position, eventData.pressEventCamera, out Vector3 mousePos)) {
             this.rectTransform.position = mousePos + this._offset;
+            HasDragged = true;
+            dragMoved?.Invoke();
         }
     }
 
+    private void OnDisable() => pressed = false;
+
     public void OnPointerUp(PointerEventData eventData)
     {
+        if (!pressed || eventData.pointerId != pointerId || eventData.button != PointerEventData.InputButton.Left) return;
+        pressed = false;
         if (this._upCallBack != null)
         {
             if (!this._upCallBack(this.gameObject)){

@@ -914,14 +914,14 @@ MonoBehaviour:
     motionVersion: 1.0.4
     profileId: level-select.default
     dragScale: 1.08
-    dragTiltMaxDeg: 5
+    dragTiltMaxDeg: 12
     dragTiltFullSpeedPxPerSec: 650
     snapDurationMs: 220
     returnDurationMs: 280
     returnArcPx: 42
-    validPulseScale: 1.035
-    validPulseDurationMs: 180
-    rebuildDelayMs: 45
+    validPulseScale: 1.05
+    validPulseDurationMs: 90
+    rebuildDelayMs: 300
 --- !u!1 &907258465172513509
 GameObject:
   m_ObjectHideFlags: 0
@@ -6900,6 +6900,7 @@ MonoBehaviour:
   refreshPlayerPokerNum: {fileID: 4929990978620738139}
   title: {fileID: 3934624452464743996}
   desc: {fileID: 1770709266336651131}
+  interactionNoise: {fileID: 2800000, guid: 436e5407a678a6f49a0b3d54522de0d6, type: 3}
   levelPublic: {fileID: 9070239618598235590}
   levelHand: {fileID: 6966425759178860177}
   console: {fileID: 845861722831388278}

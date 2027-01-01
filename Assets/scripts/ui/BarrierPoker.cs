@@ -9,6 +9,9 @@ public class BarrierPoker : MonoBehaviour
     public BattleCardFace artwork;
     public CardView card;
     public Image selected;
+    // 交互只变换牌面子层。发牌、牌心判定及透明命中区继续使用原牌根。
+    public RectTransform interactionVisual;
+    public Image monoArt, colorArt;
     public Image[] inkLayers;
     IPoker _poker;
 
