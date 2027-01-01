@@ -113,7 +113,7 @@ public sealed class BarrierHandMotion : MonoBehaviour
         face.localRotation = Quaternion.Euler(0f, 0f, z);
     }
 
-    public void Attach(LevelCardDropTarget hit, bool instant, Vector2 offset, float angle)
+    public void Attach(LevelCardDropTarget hit, bool instant)
     {
         if (instant) RememberHome();
         CancelPulse();
@@ -123,7 +123,7 @@ public sealed class BarrierHandMotion : MonoBehaviour
         Vector2 center = root.parent.InverseTransformPoint(hit.transform.position);
         card.setSelected(true);
         ShowInk(colored);
-        Move(Phase.Snap, center + new Vector2(24f, -14f) + offset, angle, instant);
+        Move(Phase.Snap, center + new Vector2(24f, -14f), 0f, instant);
     }
 
     public void Return()

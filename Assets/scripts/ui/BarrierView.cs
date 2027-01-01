@@ -117,8 +117,7 @@ public class BarrierView : MonoBehaviour, IBaseView
                 // 每次启动只为画面取一次新种子，不推进玩法随机数，也不触发发牌请求。
                 string seed = Guid.NewGuid().ToString("N");
                 RememberRow(levelDealPublic, seed + ":public");
-                RememberRow(levelDealHand, seed + ":hand",
-                    state == BarrierState.matchPoker ? BarrierDataMgr.Instance.getMatchPointB() : 0);
+                RememberRow(levelDealHand, seed + ":hand");
             }
             this.setCardPosition(this.levelDealPublic);
             this.setCardPosition(this.levelDealHand);
@@ -267,7 +266,6 @@ public class BarrierView : MonoBehaviour, IBaseView
         public int value, chapter, level;
         public Vector2 offset;
         public float angle;
-        public bool scatterPair;
     }
 
     private static bool tableVisited;
@@ -280,7 +278,7 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     private Landing[] Landings(CardDealSequence row) => row == levelDealPublic ? publicLandings : handLandings;
 
-    private void RememberRow(CardDealSequence row, string seed = null, int pairedValue = 0)
+    private void RememberRow(CardDealSequence row, string seed = null)
     {
         var poses = Landings(row);
         Array.Clear(poses, 0, poses.Length);
@@ -288,10 +286,7 @@ public class BarrierView : MonoBehaviour, IBaseView
         // 不传恢复种子时与 CardDealSequence.Play 的首发种子完全一致。
         string prefix = seed ?? row.stage.coordinateRoot.name;
         for (int i = 0; i < row.cards.Length && i < poses.Length; i++)
-        {
             RememberLanding(row, i, prefix + ":" + i);
-            poses[i].scatterPair = pairedValue != 0 && poses[i].value == pairedValue;
-        }
     }
 
     private void RememberLanding(CardDealSequence row, int index, string seed)
@@ -419,18 +414,8 @@ public class BarrierView : MonoBehaviour, IBaseView
         pairedHand = hand;
         pairedPublic = npc;
         pairedColumn = Array.IndexOf(levelDealPublic.cards, npc.card);
-        // 仅重启时已存在的配对沿用该手牌自己的散落量。玩家重新配对后按原来的 0° 吸附。
-        var poker = hand.GetComponent<BarrierPoker>();
-        int index = Array.IndexOf(levelDealHand.cards, poker.card);
-        var pose = default(Landing);
-        if (index >= 0 && index < handLandings.Length)
-        {
-            if (!restoring) handLandings[index].scatterPair = false;
-            var cached = handLandings[index];
-            if (cached.scatterPair && ReferenceEquals(cached.poker, poker.getPoker()))
-                pose = cached;
-        }
-        hand.Attach(npc.GetComponent<LevelCardDropTarget>(), restoring, pose.offset, pose.angle);
+        // 恢复配对与手动配对共用固定吸附位，手牌的随机落点仅供撤回。
+        hand.Attach(npc.GetComponent<LevelCardDropTarget>(), restoring);
         ShowPair();
     }
 
