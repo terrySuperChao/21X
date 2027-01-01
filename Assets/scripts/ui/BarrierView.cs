@@ -85,6 +85,10 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.showRefreshPlayerPokerNum();
 
         BarrierState state = BarrierDataMgr.Instance.getState();
+        // 从存档直接进关卡和从主菜单点继续都走这里。首发与过关补牌仍走原分支。
+        bool openingSave = !tableVisited &&
+            (state == BarrierState.dragPoker || state == BarrierState.matchPoker);
+        tableVisited = true;
         Debug.Log("BarrierState ===" + state);
 
         switch (state)
@@ -105,9 +109,17 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.initDealCards(this.levelDealHand, BarrierDealType.player);
 
         if (state == BarrierState.startPoker) {
-            RememberFirstDeal(levelDealPublic);
-            RememberFirstDeal(levelDealHand);
+            RememberRow(levelDealPublic);
+            RememberRow(levelDealHand);
         } else {
+            if (openingSave)
+            {
+                // 每次启动只为画面取一次新种子，不推进玩法随机数，也不触发发牌请求。
+                string seed = Guid.NewGuid().ToString("N");
+                RememberRow(levelDealPublic, seed + ":public");
+                RememberRow(levelDealHand, seed + ":hand",
+                    state == BarrierState.matchPoker ? BarrierDataMgr.Instance.getMatchPointB() : 0);
+            }
             this.setCardPosition(this.levelDealPublic);
             this.setCardPosition(this.levelDealHand);
             this.setModePokerSuit();
@@ -255,21 +267,31 @@ public class BarrierView : MonoBehaviour, IBaseView
         public int value, chapter, level;
         public Vector2 offset;
         public float angle;
+        public bool scatterPair;
     }
+
+    private static bool tableVisited;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetVisit() => tableVisited = false;
 
     private static readonly Landing[] publicLandings = new Landing[3];
     private static readonly Landing[] handLandings = new Landing[3];
 
     private Landing[] Landings(CardDealSequence row) => row == levelDealPublic ? publicLandings : handLandings;
 
-    private void RememberFirstDeal(CardDealSequence row)
+    private void RememberRow(CardDealSequence row, string seed = null, int pairedValue = 0)
     {
         var poses = Landings(row);
         Array.Clear(poses, 0, poses.Length);
         if (!row || row.stage == null || !row.stage.coordinateRoot) return;
-        // 与 CardDealSequence.Play 的首发种子一致。
-        for (int i = 0; i < row.cards.Length; i++)
-            RememberLanding(row, i, row.stage.coordinateRoot.name + ":" + i);
+        // 不传恢复种子时与 CardDealSequence.Play 的首发种子完全一致。
+        string prefix = seed ?? row.stage.coordinateRoot.name;
+        for (int i = 0; i < row.cards.Length && i < poses.Length; i++)
+        {
+            RememberLanding(row, i, prefix + ":" + i);
+            poses[i].scatterPair = pairedValue != 0 && poses[i].value == pairedValue;
+        }
     }
 
     private void RememberLanding(CardDealSequence row, int index, string seed)
@@ -397,7 +419,18 @@ public class BarrierView : MonoBehaviour, IBaseView
         pairedHand = hand;
         pairedPublic = npc;
         pairedColumn = Array.IndexOf(levelDealPublic.cards, npc.card);
-        hand.Attach(npc.GetComponent<LevelCardDropTarget>(), restoring);
+        // 仅重启时已存在的配对沿用该手牌自己的散落量。玩家重新配对后按原来的 0° 吸附。
+        var poker = hand.GetComponent<BarrierPoker>();
+        int index = Array.IndexOf(levelDealHand.cards, poker.card);
+        var pose = default(Landing);
+        if (index >= 0 && index < handLandings.Length)
+        {
+            if (!restoring) handLandings[index].scatterPair = false;
+            var cached = handLandings[index];
+            if (cached.scatterPair && ReferenceEquals(cached.poker, poker.getPoker()))
+                pose = cached;
+        }
+        hand.Attach(npc.GetComponent<LevelCardDropTarget>(), restoring, pose.offset, pose.angle);
         ShowPair();
     }
 
