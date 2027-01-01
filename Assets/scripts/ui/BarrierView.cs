@@ -104,7 +104,10 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.initDealCards(this.levelDealPublic, BarrierDealType.npc);
         this.initDealCards(this.levelDealHand, BarrierDealType.player);
 
-        if (state != BarrierState.startPoker) {
+        if (state == BarrierState.startPoker) {
+            RememberFirstDeal(levelDealPublic);
+            RememberFirstDeal(levelDealHand);
+        } else {
             this.setCardPosition(this.levelDealPublic);
             this.setCardPosition(this.levelDealHand);
             this.setModePokerSuit();
@@ -244,19 +247,74 @@ public class BarrierView : MonoBehaviour, IBaseView
         return null;
     }
 
+    // 关卡页会在返回主菜单时销毁。只记本次运行的两排牌，绝不把抓取、吸附或飞行中的姿态当作落位。
+    // 存相对标准牌位的偏移而非屏幕坐标，窗口尺寸改变后也能按当前 Canvas 还原。
+    private struct Landing
+    {
+        public IPoker poker;
+        public int value, chapter, level;
+        public Vector2 offset;
+        public float angle;
+    }
+
+    private static readonly Landing[] publicLandings = new Landing[3];
+    private static readonly Landing[] handLandings = new Landing[3];
+
+    private Landing[] Landings(CardDealSequence row) => row == levelDealPublic ? publicLandings : handLandings;
+
+    private void RememberFirstDeal(CardDealSequence row)
+    {
+        var poses = Landings(row);
+        Array.Clear(poses, 0, poses.Length);
+        if (!row || row.stage == null || !row.stage.coordinateRoot) return;
+        // 与 CardDealSequence.Play 的首发种子一致。
+        for (int i = 0; i < row.cards.Length; i++)
+            RememberLanding(row, i, row.stage.coordinateRoot.name + ":" + i);
+    }
+
+    private void RememberLanding(CardDealSequence row, int index, string seed)
+    {
+        var poses = Landings(row);
+        if (index >= poses.Length || !row.player) return;
+        var poker = row.cards[index].GetComponent<BarrierPoker>().getPoker();
+        if (poker == null || poker.getValue() == 0) return;
+
+        // 在发牌前取同一次 LevelDeal 的最终散落量。即使发牌途中离场，也不会记下半空中的位置。
+        var drift = CardMotionPlayer.SampleLandingDrift(seed);
+        var land = row.player.Profile.land;
+        var data = BarrierDataMgr.Instance;
+        poses[index] = new Landing {
+            poker = poker, value = poker.getValue(), chapter = data.getChapterId(), level = data.getBarrierId(),
+            offset = new Vector2(drift.x * land.scatterXPx, -drift.y * land.scatterYPx),
+            angle = -drift.z * land.rotationJitterDeg
+        };
+    }
+
     private void setCardPosition(Miscalculation.Motion.Card.CardDealSequence sequence) {
         if (sequence == null || sequence.cards == null)
         {
             return;
         }
 
+        var poses = Landings(sequence);
+        var data = BarrierDataMgr.Instance;
         for (int i = 0; i < sequence.cards.Length; i++)
         {
-            GameObject card = sequence.cards[i].gameObject;
-            card.SetActive(true);
-            card.transform.SetPositionAndRotation(sequence.stage.targetSlots[i].position,
-                sequence.stage.targetSlots[i].rotation);
-            card.GetComponent<BarrierPoker>().setFace();
+            var card = sequence.cards[i].GetComponent<BarrierPoker>();
+            var root = sequence.cards[i].motionRoot;
+            var slot = sequence.stage.targetSlots[i];
+            card.gameObject.SetActive(true);
+            root.SetPositionAndRotation(slot.position, slot.rotation);
+            // 先还原每张牌各自的落位，再恢复配对。撤回时手牌才能回到当时的原位。
+            var pose = i < poses.Length ? poses[i] : default;
+            if (pose.poker != null && ReferenceEquals(pose.poker, card.getPoker())
+                && pose.value == pose.poker.getValue() && pose.chapter == data.getChapterId()
+                && pose.level == data.getBarrierId())
+            {
+                root.anchoredPosition += pose.offset;
+                root.localRotation = Quaternion.Euler(0f, 0f, pose.angle);
+            }
+            card.setFace();
         }
     }
 
@@ -333,6 +391,8 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     private void SetPair(BarrierHandMotion hand, BarrierPoker npc, bool restoring)
     {
+        // 换牌真正命中后再清掉旧列。替换同一列时不闪灭标题和确认按钮。
+        if (pairedPublic && pairedPublic != npc) HidePair();
         if (pairedHand && pairedHand != hand) pairedHand.Return();
         pairedHand = hand;
         pairedPublic = npc;
@@ -341,7 +401,12 @@ public class BarrierView : MonoBehaviour, IBaseView
         ShowPair();
     }
 
-    // 抓取另一张牌期间暂时收起提示。落空时仅恢复旧配对的显示，不再次提交配对。
+    private void HidePair()
+    {
+        pairedPublic.setSelected(false);
+        setModeContentState(modeContainer.transform.GetChild(pairedColumn).gameObject, false);
+    }
+
     private void ShowPair()
     {
         if (!pairedHand || !pairedPublic) return;
@@ -365,11 +430,8 @@ public class BarrierView : MonoBehaviour, IBaseView
         drag.setDownCallBack(_ => {
             if (!CanDrag || grabbedHand) return false;
             grabbedHand = motion;
-            if (pairedPublic)
-            {
-                pairedPublic.setSelected(false);
-                setModeContentState(modeContainer.transform.GetChild(pairedColumn).gameObject, false);
-            }
+            // 只有抓起配对中的上层牌才暂时收起提示，其余牌拖空时不触碰原配对。
+            if (motion == pairedHand && pairedPublic) HidePair();
             motion.Press();
             return true;
         });
@@ -379,7 +441,7 @@ public class BarrierView : MonoBehaviour, IBaseView
             if (!CanDrag)
             {
                 if (motion == pairedHand) SetPair(motion, pairedPublic, true);
-                else { motion.Return(); ShowPair(); }
+                else motion.Return();
                 return true;
             }
             // 点击上层手牌直接撤回。只有实际拖动才尝试按原牌心判定换列或换牌。
@@ -407,7 +469,6 @@ public class BarrierView : MonoBehaviour, IBaseView
                 pairedPublic = null;
             }
             motion.Return();
-            ShowPair();
             return true;
         });
     }
@@ -655,7 +716,11 @@ public class BarrierView : MonoBehaviour, IBaseView
 
             //先隐藏旧牌面，避免从牌堆起飞前露出上一轮的牌。
             sequence.cards[i].gameObject.SetActive(false);
-            requests.Add(new Miscalculation.Motion.Card.CardDealRequest(sequence.cards[i], i));
+            // 沿用 PlaySubset 的默认种子。新页面里的实例编号不同，必须用本次重发的编号。
+            var card = sequence.cards[i];
+            string seed = sequence.stage.coordinateRoot.name + ":slot:" + i + ":card:" + card.GetInstanceID();
+            RememberLanding(sequence, i, seed);
+            requests.Add(new CardDealRequest(card, i, seed));
         }
         return requests;
     }
