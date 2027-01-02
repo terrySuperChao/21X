@@ -60,6 +60,10 @@ namespace Miscalculation.Motion.Card
 
         /// <summary>Target rotation is the centre of landing jitter, independent of take-off and slot transforms.</summary>
         public IEnumerator PlaySubset(IReadOnlyList<CardDealRequest> requests, float targetRotation)
+            => PlaySubset(requests, targetRotation, null);
+
+        // 当前牌完整落定（含翻面）后通知对应槽位，不等待附加效果，不改变发牌间隔。
+        public IEnumerator PlaySubset(IReadOnlyList<CardDealRequest> requests, float targetRotation, Action<int> onSettled)
         {
             if (!player || stage == null || requests == null) yield break;
             for (int i = 0; i < requests.Count; i++)
@@ -72,6 +76,7 @@ namespace Miscalculation.Motion.Card
                     target,
                     ResolveSeed(request.card, request.targetSlotIndex, request.landingSeed),
                     targetRotation);
+                onSettled?.Invoke(request.targetSlotIndex);
                 yield return WaitDealGap();
             }
         }
