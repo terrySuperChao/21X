@@ -921,7 +921,7 @@ MonoBehaviour:
     returnArcPx: 42
     validPulseScale: 1.05
     validPulseDurationMs: 90
-    rebuildDelayMs: 300
+    rebuildDelayMs: 0
 --- !u!1 &907258465172513509
 GameObject:
   m_ObjectHideFlags: 0

@@ -55,6 +55,9 @@ public class GameReqMgr : Singleton<GameReqMgr>
     }
 
     public void requestRefreshPoker(BarrierDealType type) {
+        // 重发前解除配对，让该排三张都参与替换。只在发完后保存一次。
+        if (BarrierDataMgr.Instance.getState() == BarrierState.matchPoker)
+            ResetMatch();
         int count = 0;
         if (type == BarrierDealType.npc) {
             count = BarrierDataMgr.Instance.setRefreshNpcPokerNum();
@@ -110,9 +113,13 @@ public class GameReqMgr : Singleton<GameReqMgr>
     }
 
     public void requestUnMatchPoker() {
+        ResetMatch();
+        GamePropertyMgr.Instance.save();
+    }
+
+    private void ResetMatch() {
         BarrierDataMgr.Instance.setState(BarrierState.dragPoker);
         BarrierDataMgr.Instance.setMatchPoker(0, 0, 0, 0);
-        GamePropertyMgr.Instance.save();
     }
 
     public void requestRelax() {

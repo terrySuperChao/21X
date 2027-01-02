@@ -2,8 +2,9 @@ using Miscalculation.BattleUI.Validation;
 using Miscalculation.Motion.Card;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
-public class BarrierPoker : MonoBehaviour
+public class BarrierPoker : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 {
     public BattleCardArt art;
     public BattleCardFace artwork;
@@ -14,14 +15,26 @@ public class BarrierPoker : MonoBehaviour
     public Image monoArt, colorArt;
     public Image[] inkLayers;
     IPoker _poker;
+    internal BarrierCardArtwork Ink { get; private set; }
+    internal BarrierView HandTable { get; set; }
+
+    internal void BindArtwork(BarrierView owner, Miscalculation.Motion.LevelSelect.LevelSelectMotionProfile settings, uint seed)
+    {
+        if (!Ink) Ink = gameObject.AddComponent<BarrierCardArtwork>();
+        Ink.Bind(this, owner.controller, settings, owner.interactionNoise, seed);
+    }
+
+    // 公共牌不注册 HandTable，只有拖牌命中才会亮框。
+    public void OnPointerEnter(PointerEventData _) { if (HandTable) HandTable.HoverHand(this, true); }
+    public void OnPointerExit(PointerEventData _) { if (HandTable) HandTable.HoverHand(this, false); }
 
     public void loadPokerRes(IPoker poker)
     {
         _poker = poker;
+        setSelected(false);
         int rank = poker == null ? 0 : poker.getRank();
         if (rank < 2 || rank > 14)
         {
-            selected.enabled = false;
             card.ShowBack();
             return;
         }
@@ -35,14 +48,17 @@ public class BarrierPoker : MonoBehaviour
             default: card.ShowBack(); return;
         }
         artwork.Bind(art, rank, suit);
-        setSelected(false);
+        if (Ink) Ink.SetImmediate(false);
+        else SetPalette(false);
     }
 
     public IPoker getPoker() => _poker;
 
-    public void setSelected(bool active)
+    // 描边独立于配色，保留原有的选中框入口。
+    public void setSelected(bool active) => selected.enabled = active;
+
+    internal void SetPalette(bool active)
     {
-        selected.enabled = active;
         artwork.ApplyPalette(active ? 1 : 0);
         card.faceImage.color = new Color(active ? 1 : 0, 1, 1, 1);
     }
