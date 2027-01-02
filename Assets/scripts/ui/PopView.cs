@@ -1,10 +1,15 @@
 ﻿using System;
+using System.Collections;
+using UnityEngine.EventSystems;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class PopView : MonoBehaviour, IBaseView
 {
     private BarrierView barrier;
+    private bool quitting;
+    private bool showingFailure;
+    private bool InputLocked => quitting || (barrier && barrier.InputLocked);
 
     public void init()
     {
@@ -42,18 +47,18 @@ public class PopView : MonoBehaviour, IBaseView
     }
 
     public void onContinueClick() {
-        if (barrier && barrier.InputLocked) return;
+        if (InputLocked) return;
         UIMgr.Instance.closeView(this.gameObject.name);
     }
 
     public void onSettingClick() {
-        if (barrier && barrier.InputLocked) return;
+        if (InputLocked) return;
         UIMgr.Instance.closeView(this.gameObject.name);
         UIMgr.Instance.showView("SettingView");
     }
 
     public void onHomeClick() {
-        if (barrier && barrier.InputLocked) return;
+        if (InputLocked) return;
         GameReqMgr.Instance.requestReturnHome();
         UIMgr.Instance.closeView(this.gameObject.name);
 
@@ -63,9 +68,49 @@ public class PopView : MonoBehaviour, IBaseView
     }
 
     public void onSaveClick() {
-        if (barrier && barrier.InputLocked) return;
-        GameReqMgr.Instance.requestSaveFile();
-        UIMgr.Instance.closeView(this.gameObject.name);
-        UIMgr.Instance.showTips("TipsView", "保存成功");
+        if (InputLocked) return;
+        quitting = true;
+        try
+        {
+            // 原有请求同步写盘。不要走返回主菜单的逻辑，保留游戏当前页面和进行状态。
+            GameReqMgr.Instance.requestSaveFile();
+        }
+        catch (Exception ex)
+        {
+            quitting = false;
+            Debug.LogWarning("保存失败，已取消退出。 " + ex);
+            if (!showingFailure) StartCoroutine(ShowSaveFailure());
+            return;
+        }
+
+        var events = EventSystem.current;
+        if (events && !events.alreadySelecting) events.SetSelectedGameObject(null);
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+        if (isActiveAndEnabled) StartCoroutine(ResumeIfQuitCancelled());
+#endif
+    }
+
+    private IEnumerator ResumeIfQuitCancelled()
+    {
+        // 与主菜单一致。平台若否决退出，仍能继续操作菜单。
+        yield return null;
+        yield return null;
+        quitting = false;
+    }
+
+    private IEnumerator ShowSaveFailure()
+    {
+        // TipsView 与本菜单同层，会替换菜单。直接用原按钮提示并保留重试入口。
+        var label = transform.Find("root/GameObject/saveBtn/Text")?.GetComponent<Text>();
+        if (!label) yield break;
+        showingFailure = true;
+        string original = label.text;
+        label.text = "保存失败";
+        yield return new WaitForSecondsRealtime(2f);
+        if (label) label.text = original;
+        showingFailure = false;
     }
 }

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Miscalculation.CharacterLobby;
 using Miscalculation.BattleUI;
 using Miscalculation.Motion.Card;
+using Miscalculation.Motion.LevelSelect;
 using Miscalculation.Motion.DebugConsole;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -18,6 +19,9 @@ public class BarrierView : MonoBehaviour, IBaseView
     public GameObject refreshPlayerPokerNum;
     public GameObject title;
     public GameObject desc;
+    [InspectorName("关卡标题落墨")]
+    public BarrierTitleInk.Settings titleInk = new BarrierTitleInk.Settings();
+    public Texture2D interactionNoise;
     public GameObject levelPublic;
     public GameObject levelHand;
     public GameObject console;
@@ -76,6 +80,7 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.modeContainer.SetActive(false);
 
         this.initSequenCards();
+        BindTitleInk();
         this.setCardDraggable();
         this.showChapterInfo();
         RefreshPlayerInk(null);
@@ -83,8 +88,13 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.showRefreshPlayerPokerNum();
 
         BarrierState state = BarrierDataMgr.Instance.getState();
+        // 从存档直接进关卡和从主菜单点继续都走这里。首发与过关补牌仍走原分支。
+        bool openingSave = !tableVisited &&
+            (state == BarrierState.dragPoker || state == BarrierState.matchPoker);
+        tableVisited = true;
         Debug.Log("BarrierState ===" + state);
 
+        int replenished = -1;
         switch (state)
         {
             case BarrierState.startPoker:
@@ -92,9 +102,11 @@ public class BarrierView : MonoBehaviour, IBaseView
                 GameMessage.Instance.setHandleMessageComplete();
                 this.hideDealCards(this.levelDealPublic);
                 this.hideDealCards(this.levelDealHand);
-                this.bindOptionalConsole();
                 break;
             case BarrierState.fillPoker:
+                // 过关后只补原公共牌空位。补牌请求会立即填入新牌，先记下原空位。
+                replenished = BarrierDataMgr.Instance.getPokers(BarrierDealType.npc)
+                    .FindIndex(p => p != null && p.getValue() == 0);
                 GameReqMgr.Instance.requestFillPoker();
                 GameMessage.Instance.setHandleMessageComplete();
                 break;
@@ -102,10 +114,19 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.initDealCards(this.levelDealPublic, BarrierDealType.npc);
         this.initDealCards(this.levelDealHand, BarrierDealType.player);
 
-        if (state != BarrierState.startPoker) {
+        if (state == BarrierState.startPoker) {
+            // 控制台会同步启动协程。牌面绑定完成后再为六张牌生成本局落点。
+            this.bindOptionalConsole();
+        } else {
+            if (openingSave)
+            {
+                // 重启后只生成这次的落位，不重播发牌。同次运行继续时直接使用缓存。
+                PrepareRow(levelDealPublic, false);
+                PrepareRow(levelDealHand, false);
+            }
             this.setCardPosition(this.levelDealPublic);
             this.setCardPosition(this.levelDealHand);
-            this.setModePokerSuit();
+            ShowTableTitles(replenished);
             // 续局要先绑定真实的牌和目标位，再恢复桌面的叠牌与确认框。
             if (state == BarrierState.matchPoker) this.bindMatchLevelDealHand();
         }
@@ -157,19 +178,22 @@ public class BarrierView : MonoBehaviour, IBaseView
     //先发 3 张公共牌，再发 3 张手牌（各自按 Stage 配置的 sourceAnchor → targetSlots 飞）。
     private IEnumerator playLevelDeal()
     {
+        foreach (var titleEffect in titleEffects) titleEffect.gameObject.SetActive(false);
+        modeContainer.SetActive(true);
+        var publicCards = PrepareRow(levelDealPublic, true);
+        var handCards = PrepareRow(levelDealHand, true);
         Canvas.ForceUpdateCanvases();
         yield return null;
 
         if (this.levelDealPublic != null) {
-            yield return this.levelDealPublic.Play();
+            yield return levelDealPublic.PlaySubset(publicCards, LandingCenterDeg, ShowDealtTitle);
         }
-
-        this.setModePokerSuit();
 
         if (this.levelDealHand != null) {
-            yield return this.levelDealHand.Play();
+            yield return levelDealHand.PlaySubset(handCards, LandingCenterDeg);
         }
         this.levelDealRoutine = null;
+        RefreshHandEdges();
     }
 
     //“重置牌位”指令：收回演示牌，回到初始隐藏状态。
@@ -180,6 +204,7 @@ public class BarrierView : MonoBehaviour, IBaseView
             this.levelDealRoutine = null;
         }
 
+        modeContainer.SetActive(false);
         this.hideDealCards(this.levelDealPublic);
         this.hideDealCards(this.levelDealHand);
     }
@@ -217,6 +242,9 @@ public class BarrierView : MonoBehaviour, IBaseView
             IPoker poker = pokers[i];
             GameObject gameObject = sequence.cards[i].gameObject;
             var content = gameObject.GetComponent<BarrierPoker>();
+            // 只为本次有变化的槽位重新绑定切图。
+            if (ReferenceEquals(content.getPoker(), poker) && poker != null && poker.getValue() != 0) continue;
+            if (content.TryGetComponent<BarrierHandMotion>(out var hand)) hand.ResetForDeal();
             content.loadPokerRes(poker);
             if (inkLight && paperLight) content.BindLight(inkLight.target.material, paperLight.target.material);
         }
@@ -239,191 +267,385 @@ public class BarrierView : MonoBehaviour, IBaseView
         return null;
     }
 
+    // 关卡页会在返回主菜单时销毁。只记本次运行的两排牌，绝不把抓取、吸附或飞行中的姿态当作落位。
+    // 存相对标准牌位的偏移而非屏幕坐标，窗口尺寸改变后也能按当前 Canvas 还原。
+    private struct Landing
+    {
+        public IPoker poker;
+        public int value, chapter, level;
+        public Vector2 offset;
+        public float angle;
+    }
+
+    private static bool tableVisited;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetVisit() => tableVisited = false;
+
+    private static readonly Landing[] publicLandings = new Landing[3];
+    private static readonly Landing[] handLandings = new Landing[3];
+
+    private Landing[] Landings(CardDealSequence row) => row == levelDealPublic ? publicLandings : handLandings;
+
+    // 只平移关卡的落地范围。JSON 仍是单侧偏转幅度，拖动与配对不加此角度。
+    private const float LandingCenterDeg = 6f;
+
+    private CardDealRequest[] PrepareRow(CardDealSequence row, bool animate)
+    {
+        if (!row || row.cards == null) return null;
+        var poses = Landings(row);
+        Array.Clear(poses, 0, poses.Length);
+        int count = Mathf.Min(row.cards.Length, poses.Length);
+        var requests = animate ? new CardDealRequest[count] : null;
+        for (int i = 0; i < count; i++)
+        {
+            var request = PrepareLanding(row, i);
+            if (animate) requests[i] = request;
+        }
+        return requests;
+    }
+
+    private CardDealRequest PrepareLanding(CardDealSequence row, int index)
+    {
+        // 每张新牌独立取样。动画与续局共用同一种子，不消耗玩法随机序列。
+        var card = row.cards[index];
+        string seed = Guid.NewGuid().ToString("N");
+        var request = new CardDealRequest(card, index, seed);
+        var poses = Landings(row);
+        if (index >= poses.Length || !row.player || !card) return request;
+        var poker = card.GetComponent<BarrierPoker>().getPoker();
+        if (poker == null || poker.getValue() == 0) return request;
+
+        // 在发牌前取同一次 LevelDeal 的最终散落量。即使发牌途中离场，也不会记下半空中的位置。
+        var drift = CardMotionPlayer.SampleLandingDrift(seed);
+        var land = row.player.Profile.land;
+        var data = BarrierDataMgr.Instance;
+        poses[index] = new Landing {
+            poker = poker, value = poker.getValue(), chapter = data.getChapterId(), level = data.getBarrierId(),
+            offset = new Vector2(drift.x * land.scatterXPx, -drift.y * land.scatterYPx),
+            angle = LandingCenterDeg - drift.z * land.rotationJitterDeg
+        };
+        return request;
+    }
+
     private void setCardPosition(Miscalculation.Motion.Card.CardDealSequence sequence) {
         if (sequence == null || sequence.cards == null)
         {
             return;
         }
 
+        var poses = Landings(sequence);
+        var data = BarrierDataMgr.Instance;
         for (int i = 0; i < sequence.cards.Length; i++)
         {
-            GameObject card = sequence.cards[i].gameObject;
-            card.SetActive(true);
-            card.transform.SetPositionAndRotation(sequence.stage.targetSlots[i].position,
-                sequence.stage.targetSlots[i].rotation);
-            card.GetComponent<BarrierPoker>().setFace();
+            var card = sequence.cards[i].GetComponent<BarrierPoker>();
+            var root = sequence.cards[i].motionRoot;
+            var slot = sequence.stage.targetSlots[i];
+            card.gameObject.SetActive(true);
+            root.SetPositionAndRotation(slot.position, slot.rotation);
+            // 先还原每张牌各自的落位，再恢复配对。撤回时手牌才能回到当时的原位。
+            var pose = i < poses.Length ? poses[i] : default;
+            if (pose.poker != null && ReferenceEquals(pose.poker, card.getPoker())
+                && pose.value == pose.poker.getValue() && pose.chapter == data.getChapterId()
+                && pose.level == data.getBarrierId())
+            {
+                root.anchoredPosition += pose.offset;
+                root.localRotation = Quaternion.Euler(0f, 0f, pose.angle);
+            }
+            card.setFace();
         }
     }
 
     private void setCardDraggable()
     {
-        for (int i = 0; i < this.levelDealHand.cards.Length; i++)
+        var settings = console.GetComponent<GlobalMotionDebugConsole>().levelInteraction;
+        settings.Validate();
+        for (int i = 0; i < levelDealPublic.cards.Length; i++)
         {
-            Vector3 initPos = this.levelDealHand.stage.targetSlots[i].position;
-            this.addDealCardDrag(this.levelDealHand.cards[i].gameObject, initPos);
+            var card = levelDealPublic.cards[i].GetComponent<BarrierPoker>();
+            card.BindArtwork(this, settings, (uint)(270 + i));
+            if (!card.TryGetComponent<LevelCardDropTarget>(out var target))
+                target = card.gameObject.AddComponent<LevelCardDropTarget>();
+            target.feedbackVisual = card.interactionVisual;
+        }
+        for (int i = 0; i < levelDealHand.cards.Length; i++)
+        {
+            var hand = levelDealHand.cards[i].GetComponent<BarrierPoker>();
+            hand.BindArtwork(this, settings, (uint)(170 + i));
+            hand.HandTable = this;
+            addDealCardDrag(hand, settings);
         }
     }
 
-    private void setModePokerSuit()
+    // 仅复用当前桌面拥有的运行时小花色，反复扫过同一列不重复创建 Sprite。
+    private readonly Dictionary<PokerSuit, Sprite> titleSuits = new Dictionary<PokerSuit, Sprite>(4);
+
+    private void SetSuit(Transform slot, IPoker poker)
     {
-        List<IPoker> pokers = BarrierDataMgr.Instance.getPokers(BarrierDealType.npc);
-        for (int i = 0; i < this.levelDealPublic.cards.Length; i++)
+        var image = slot.GetComponent<Image>();
+        var suit = poker.getSuit();
+        if (!titleSuits.TryGetValue(suit, out var sprite))
         {
-            if (i >= pokers.Count)
-            {
-                break;
-            }
-            IPoker poker = pokers[i];
-
-            GameObject mode = this.modeContainer.transform.GetChild(i).gameObject;
-
-            GameObject modeImage = mode.transform.Find("modeTitle/modeImage").gameObject;
-            ImageUnit.loadSmallSuitImage(modeImage, poker);
-
-            GameObject modeTitle = mode.transform.Find("modeTitle/modeTitle").gameObject;
-            ImageUnit.loadModeTitle(modeTitle, poker);
-
-            GameObject matchImageA = mode.transform.Find("matchImage/matchImageA").gameObject;
-            ImageUnit.loadSmallSuitImage(matchImageA, poker); 
-        }
-        this.modeContainer.SetActive(true);
-    }
-
-    private void setModeContentSuit(GameObject mode,IPoker poker) {
-        GameObject matchImageB = mode.transform.Find("matchImage/matchImageB").gameObject;
-        ImageUnit.loadSmallSuitImage(matchImageB, poker);
-    }
-
-    private void setModeContentState(GameObject mode,bool state) {
-        GameObject modeTitle = mode.transform.Find("modeTitle/modeImage").gameObject;
-        modeTitle.SetActive(!state);
-
-        GameObject matchImageB = mode.transform.Find("matchImage/matchImageB").gameObject;
-        matchImageB.transform.parent.gameObject.SetActive(state);
-
-        GameObject okBtn = mode.transform.Find("okBtn").gameObject;
-        okBtn.SetActive(state);
-    }
-
-    private void resetLevelDealHandState(GameObject gameObject) {
-        for (int j = 0; j < this.levelDealHand.cards.Length; j++)
-        {
-            GameObject handGameObject = this.levelDealHand.cards[j].gameObject;
-            if (handGameObject != gameObject)
-            {
-                handGameObject.transform.localRotation = Quaternion.identity;
-                handGameObject.GetComponent<DraggableUI>().resetInitPos();
-                handGameObject.GetComponent<BarrierPoker>().setSelected(false);
-            }
-        }
-    }
-
-    private void bindMatchLevelDealHand() {
-        GameObject npcPoker = this.getDealCard(this.levelDealPublic, BarrierDataMgr.Instance.getMatchPointA());
-        GameObject playerPoker = this.getDealCard(this.levelDealHand, BarrierDataMgr.Instance.getMatchPointB());
-        this.setMatchLevelDealHand(playerPoker, npcPoker);
-    }
-
-    private void setMatchLevelDealHand(GameObject playerPoker, GameObject npcPoker)
-    {
-        if (playerPoker == null || npcPoker == null)
-        {
+            ImageUnit.loadSmallSuitImage(slot.gameObject, poker);
+            if (image.sprite) titleSuits[suit] = image.sprite;
             return;
         }
-
-        // 在桌面局部坐标中让出后牌的点数和花色，避免分辨率或 Canvas 缩放改变露角宽度。
-        playerPoker.transform.localRotation = Quaternion.identity;
-        playerPoker.transform.localPosition = npcPoker.transform.localPosition + Vector3.right * 36f;
-
-        //先选中再走业务逻辑，中途即使抛异常，选中态也不会丢
-        this.setPokerSelected(npcPoker, true);
-        this.setPokerSelected(playerPoker, true);
-       
-        int index = 0;
-        CardView[] cards = this.levelDealPublic.cards;
-        for (int i = 0; i < cards.Length; i++)
-        {
-            if (cards[i].gameObject == npcPoker) {
-                index = i;
-                break;
-            }
-        }
-        
-        GameObject modeGameObject = this.modeContainer.transform.GetChild(index).gameObject;
-        this.setModeContentState(modeGameObject, true);
-        this.setModeContentSuit(modeGameObject, playerPoker.GetComponent<BarrierPoker>().getPoker());
-        this.resetLevelDealHandState(playerPoker);
+        image.sprite = sprite;
+        image.rectTransform.sizeDelta = sprite.rect.size;
     }
 
-    private void addDealCardDrag(GameObject card, Vector3 initPos)
+    private void OnDestroy()
     {
-        if (card == null) {
-            return;
-        }
+        foreach (var suit in titleSuits.Values) if (suit) Destroy(suit);
+    }
 
-        DraggableUI drag = card.GetComponent<DraggableUI>();
-        if (drag == null) {
-            drag = card.AddComponent<DraggableUI>();
-        }
-        drag.initPos(initPos);
-        //演示牌没有对局的匹配流程：按下选中，松手必弹回原位并取消选中。
-        drag.setDownCallBack((GameObject gameObject) => {
-            if (InputLocked) return false;
-            CardView[] cards = this.levelDealPublic.cards;
-            for (int i = 0; i < cards.Length; i++)
-            {
-                this.setPokerSelected(cards[i].gameObject, false);
-            }
+    private BarrierTitleInk[] titleEffects;
 
-            for (int i = 0; i < 3; i++)
+    private void BindTitleInk()
+    {
+        if (titleEffects != null) return;
+        titleEffects = new BarrierTitleInk[levelDealPublic.cards.Length];
+        for (int i = 0; i < titleEffects.Length; i++)
+        {
+            var header = modeContainer.transform.GetChild(i).Find("cardHeader");
+            var effect = header.gameObject.AddComponent<BarrierTitleInk>();
+            effect.Bind(this, i, titleInk);
+            titleEffects[i] = effect;
+        }
+    }
+
+    private int pendingFill = -1;
+
+    private void ShowTableTitles(int replenished = -1)
+    {
+        modeContainer.SetActive(true);
+        for (int i = 0; i < titleEffects.Length; i++)
+        {
+            // 过关补牌本身是瞬间摆放。等入场遮罩解除再落墨，避免整段播放被黑场盖住。
+            if (i == replenished && controller && controller.Transitioning)
             {
-                this.setModeContentState(this.modeContainer.transform.GetChild(i).gameObject,false);
+                pendingFill = i;
+                titleEffects[i].gameObject.SetActive(false);
+                controller.EntranceCompleted += RevealFilledTitle;
             }
-            this.setPokerSelected(gameObject, true);
-            gameObject.transform.localRotation = Quaternion.identity;
+            else ShowTitleAtRest(i, i == replenished);
+        }
+    }
+
+    private void RevealFilledTitle()
+    {
+        controller.EntranceCompleted -= RevealFilledTitle;
+        if (pendingFill >= 0) ShowDealtTitle(pendingFill);
+        pendingFill = -1;
+    }
+
+    // 单张落定的回调只触及自身列，其他仍在飞行或尚未发出的牌不显示标题。
+    private void ShowDealtTitle(int index) => ShowTitleAtRest(index, true);
+
+    private void ShowTitleAtRest(int i, bool reveal)
+    {
+        var card = levelDealPublic.cards[i];
+        var poker = card.GetComponent<BarrierPoker>().getPoker();
+        var header = titleEffects[i].transform;
+        header.SetPositionAndRotation(card.motionRoot.position, card.motionRoot.rotation);
+        SetSuit(header.Find("modeTitle/modeImage"), poker);
+        SetSuit(header.Find("matchImage/matchImageA"), poker);
+        header.gameObject.SetActive(true);
+        RefreshHeader(i, false);
+        if (reveal) titleEffects[i].Reveal();
+    }
+
+    // paired 始终对应最后一次松手确认的数据。拖动时只遮盖这层表现，不改存档。
+    private BarrierHandMotion grabbedHand, pairedHand;
+    private BarrierPoker pairedPublic, previewPublic, hoveredHand, suppressHover;
+    private bool dragging, pairSuspended;
+
+    private bool CanDrag => !InputLocked && levelDealRoutine == null && refreshDealRoutine == null;
+
+    internal void HoverHand(BarrierPoker card, bool enter)
+    {
+        if (enter) hoveredHand = card;
+        else
+        {
+            if (hoveredHand == card) hoveredHand = null;
+            if (suppressHover == card) suppressHover = null;
+        }
+        RefreshHandEdges();
+    }
+
+    private void RefreshHandEdges()
+    {
+        if (!levelDealHand) return;
+        foreach (var item in levelDealHand.cards)
+        {
+            var card = item.GetComponent<BarrierPoker>();
+            card.setSelected(CanDrag && (grabbedHand
+                ? grabbedHand.Card == card
+                : hoveredHand == card && suppressHover != card));
+        }
+    }
+
+    private void RefreshHeaders(bool animate = true)
+    {
+        if (titleEffects == null) return;
+        for (int i = 0; i < titleEffects.Length; i++)
+            RefreshHeader(i, animate);
+    }
+
+    private void RefreshHeader(int i, bool animate)
+    {
+        var npc = levelDealPublic.cards[i].GetComponent<BarrierPoker>();
+        bool preview = npc == previewPublic;
+        bool confirmed = !pairSuspended && npc == pairedPublic;
+        npc.setSelected(preview);
+        var column = modeContainer.transform.GetChild(i);
+        var header = column.Find("cardHeader");
+        var dual = header.Find("matchImage");
+        var hand = preview ? grabbedHand : confirmed ? pairedHand : null;
+        // 名称和花色共用当前列的展示对象。预览、恢复旧组合、读档和重发均从这里刷新。
+        var handPoker = hand ? hand.Card.getPoker() : null;
+        var label = header.Find("modeTitle/modeTitle").GetComponent<Text>();
+        var previous = label.text;
+        ImageUnit.loadModeTitle(label.gameObject, npc.getPoker(), handPoker);
+        if (handPoker != null) SetSuit(dual.Find("matchImageB"), handPoker);
+        header.Find("modeTitle/modeImage").gameObject.SetActive(!hand);
+        dual.gameObject.SetActive(hand);
+        column.Find("okBtn").gameObject.SetActive(confirmed);
+        // 只按显示内容的变化触发。预览后松手、同花色替换均保留正在播放的进度。
+        if (!animate) titleEffects[i].Finish();
+        else if (previous != label.text) titleEffects[i].Reveal();
+    }
+
+    private void bindMatchLevelDealHand()
+    {
+        var data = BarrierDataMgr.Instance;
+        var npc = getDealCard(levelDealPublic, data.getMatchPointA());
+        var hand = getDealCard(levelDealHand, data.getMatchPointB());
+        if (npc && hand) SetPair(hand.GetComponent<BarrierHandMotion>(), npc.GetComponent<BarrierPoker>(), true);
+    }
+
+    private void SetPair(BarrierHandMotion hand, BarrierPoker npc, bool restoring)
+    {
+        if (!pairSuspended && pairedPublic)
+        {
+            if (pairedPublic != npc) pairedPublic.Ink.Rebuild(false);
+            if (pairedHand != hand) pairedHand.Return();
+        }
+        pairedHand = hand;
+        pairedPublic = npc;
+        pairSuspended = false;
+        hand.Attach(npc, restoring);
+        RefreshHeaders(!restoring);
+    }
+
+    private void ClearPair()
+    {
+        if (!pairedPublic) return;
+        if (!pairSuspended)
+        {
+            pairedHand.Return();
+            pairedPublic.Ink.Rebuild(false);
+        }
+        pairedHand = null;
+        pairedPublic = null;
+        pairSuspended = false;
+    }
+
+    // 预览和松手用同一张牌的实际中心，保留原牌根、角度、尺寸和严格边界。
+    private BarrierPoker FindTarget(BarrierPoker hand)
+    {
+        foreach (var npc in levelDealPublic.cards)
+        {
+            var point = npc.motionRoot.InverseTransformPoint(hand.transform.position);
+            var half = npc.motionRoot.rect.size * .5f;
+            var scale = npc.motionRoot.localScale;
+            if (Mathf.Abs(point.x) < half.x * scale.x && Mathf.Abs(point.y) < half.y * scale.y)
+                return npc.GetComponent<BarrierPoker>();
+        }
+        return null;
+    }
+
+    private void Preview(BarrierHandMotion hand)
+    {
+        if (grabbedHand != hand || !CanDrag) return;
+        hand.Drag();
+        var hit = FindTarget(hand.Card);
+        if (dragging && previewPublic == hit) return;
+        dragging = true;
+        previewPublic = hit;
+
+        if (pairedPublic)
+        {
+            // 原手牌被拖起时始终跟手。其他手牌只有进入已占用列时才临时让原手牌回位。
+            bool suspend = hand == pairedHand || hit == pairedPublic;
+            if (suspend != pairSuspended)
+            {
+                pairSuspended = suspend;
+                if (suspend)
+                {
+                    pairedPublic.Ink.Rebuild(false);
+                    if (hand != pairedHand) pairedHand.Return();
+                }
+                else pairedHand.Attach(pairedPublic, false);
+            }
+        }
+        RefreshHeaders();
+    }
+
+    private void addDealCardDrag(BarrierPoker poker, LevelSelectMotionProfile settings)
+    {
+        var card = poker.gameObject;
+        if (!card.TryGetComponent<DraggableUI>(out var drag)) drag = card.AddComponent<DraggableUI>();
+        if (!card.TryGetComponent<BarrierHandMotion>(out var motion)) motion = card.AddComponent<BarrierHandMotion>();
+        motion.Bind(poker, controller, settings);
+        drag.dragMoved = () => Preview(motion);
+        drag.setDownCallBack(_ => {
+            if (!CanDrag || grabbedHand) return false;
+            grabbedHand = motion;
+            motion.Press();
+            RefreshHandEdges();
             return true;
         });
 
-        drag.setUpCallBack((GameObject gameObject) => {
-            if (InputLocked) return false;
-            CardView[] cards = this.levelDealPublic.cards;
-            for (int i = 0; i < cards.Length; i++)
+        drag.setUpCallBack(_ => {
+            if (grabbedHand != motion) return true;
+            bool canCommit = CanDrag;
+            var target = canCommit && drag.HasDragged ? FindTarget(poker) : null;
+            grabbedHand = null;
+            previewPublic = null;
+            dragging = false;
+            if (target)
             {
-                GameObject npcPoker = cards[i].gameObject;
-                Vector3 pointLocal1 = npcPoker.transform.InverseTransformPoint(gameObject.transform.position);
-                Vector3 pointLocal2 = npcPoker.transform.InverseTransformPoint(npcPoker.transform.position);
-                float scaleX = npcPoker.GetComponent<RectTransform>().localScale.x;
-                float scaleY = npcPoker.GetComponent<RectTransform>().localScale.y;
-                float pokerWidth = npcPoker.GetComponent<RectTransform>().rect.width;
-                float pokerHeight = npcPoker.GetComponent<RectTransform>().rect.height;
-                if (pointLocal2.x - pokerWidth * scaleX / 2 < pointLocal1.x &&
-                    pointLocal2.x + pokerWidth * scaleX / 2 > pointLocal1.x &&
-                    pointLocal2.y - pokerHeight * scaleY / 2 < pointLocal1.y &&
-                    pointLocal2.y + pokerHeight * scaleY / 2 > pointLocal1.y)
+                var release = card.transform.position;
+                GameReqMgr.Instance.requestMatchPoker(target.getPoker().getValue(), poker.getPoker().getValue(),
+                    (int)release.x, (int)release.y);
+                // 抓旋转牌的边角时，牌回正可能已使指针离开。只屏蔽仍在牌内的这次悬停。
+                suppressHover = hoveredHand == poker ? poker : null;
+                SetPair(motion, target, false);
+            }
+            else
+            {
+                if (canCommit && pairedHand == motion)
                 {
-                    int matchPointA = this.getPokerValue(npcPoker);
-                    int matchPointB = this.getPokerValue(gameObject);
-                    int pokerPosX = (int)gameObject.transform.position.x;
-                    int pokerPosY = (int)gameObject.transform.position.y;
-                    GameReqMgr.Instance.requestMatchPoker(matchPointA, matchPointB, pokerPosX, pokerPosY);
-
-                    this.setMatchLevelDealHand(gameObject, npcPoker);
-                    return true;
+                    GameReqMgr.Instance.requestUnMatchPoker();
+                    // 主动拖出时已在预览阶段退色，只需要让手牌飞回。
+                    if (pairSuspended) motion.Return();
+                    ClearPair();
                 }
+                else
+                {
+                    if (motion != pairedHand) motion.Return();
+                    if (pairedHand && (pairSuspended || pairedHand == motion))
+                        pairedHand.Attach(pairedPublic, !canCommit);
+                    pairSuspended = false;
+                }
+                RefreshHeaders();
             }
-
-            if (BarrierDataMgr.Instance.getMatchPointB() == this.getPokerValue(gameObject)){
-                GameReqMgr.Instance.requestUnMatchPoker();
-            }
-
-            //没匹配上，牌会弹回原位：取消选中
-            this.setPokerSelected(gameObject, false);
-            return false;
+            RefreshHandEdges();
+            return true;
         });
-        
     }
 
-    //playerPokers 的牌是 Poker 组件，演示牌/新版牌是 BarrierPoker，统一在这里取牌值，避免GetComponent<BarrierPoker>()在旧牌上空引用。
     private int getPokerValue(GameObject pokerGameObject)
     {
         if (pokerGameObject == null) {
@@ -435,20 +657,6 @@ public class BarrierView : MonoBehaviour, IBaseView
             return barrierPoker.getPoker().getValue();
         }
         return 0;
-    }
-
-    //选中框：BarrierPoker 走 setSelected，Poker 直接开关 selected 子节点。
-    private void setPokerSelected(GameObject pokerGameObject, bool value)
-    {
-        if (pokerGameObject == null) {
-            return;
-        }
-
-        BarrierPoker barrierPoker = pokerGameObject.GetComponent<BarrierPoker>();
-        if (barrierPoker != null) {
-            barrierPoker.setSelected(value);
-            return;
-        }
     }
 
     private void showChapterInfo() {
@@ -561,7 +769,29 @@ public class BarrierView : MonoBehaviour, IBaseView
     {
         EventDispatcher.Instance.off(GameConst.UPDATE_PLAYER_INFO, RefreshPlayerInk);
         EventDispatcher.Instance.off(GameConst.BARRIERVIEW_EXIT, exitPageHandle);
-        if (controller) controller.ExitCompleted -= completeExit;
+        if (controller)
+        {
+            controller.ExitCompleted -= completeExit;
+            controller.EntranceCompleted -= RevealFilledTitle;
+        }
+        pendingFill = -1;
+        grabbedHand = null;
+        hoveredHand = suppressHover = previewPublic = null;
+        dragging = false;
+        if (levelDealHand && levelDealPublic)
+        {
+            foreach (var item in levelDealHand.cards)
+                if (item && item.TryGetComponent<BarrierHandMotion>(out var motion)) motion.SettleForHide();
+            // 隐藏时丢弃预览，按已确认状态收束两排牌，不能记录临时回位。
+            foreach (var item in levelDealPublic.cards)
+            {
+                var npc = item.GetComponent<BarrierPoker>();
+                if (npc.Ink) npc.Ink.SetImmediate(npc == pairedPublic);
+            }
+            if (pairSuspended && pairedHand) pairedHand.Attach(pairedPublic, true);
+            pairSuspended = false;
+            RefreshHeaders(false);
+        }
         waitingForExit = false;
         exitTarget = null;
     }
@@ -652,14 +882,17 @@ public class BarrierView : MonoBehaviour, IBaseView
         {
             IPoker poker = pokers[i];
             IPoker oldPoker = oldPokers != null && i < oldPokers.Count ? oldPokers[i] : null;
-            //重发只替换未匹配的牌：引用没变的槽位保留在桌面上，不重新发牌。
+            // 只从牌堆重新发出实际替换过的牌。
             if (oldPoker != null && ReferenceEquals(oldPoker, poker) && poker.getValue() != 0) {
                 continue;
             }
 
             //先隐藏旧牌面，避免从牌堆起飞前露出上一轮的牌。
             sequence.cards[i].gameObject.SetActive(false);
-            requests.Add(new Miscalculation.Motion.Card.CardDealRequest(sequence.cards[i], i));
+            // 只收起被换掉的公共牌标题，不提前显示新牌信息。
+            if (type == BarrierDealType.npc)
+                modeContainer.transform.GetChild(i).Find("cardHeader").gameObject.SetActive(false);
+            requests.Add(PrepareLanding(sequence, i));
         }
         return requests;
     }
@@ -667,22 +900,20 @@ public class BarrierView : MonoBehaviour, IBaseView
     private IEnumerator playRefreshDeal(
         Miscalculation.Motion.Card.CardDealSequence sequence,
         List<Miscalculation.Motion.Card.CardDealRequest> requests,
-        Action onComplete)
+        Action<int> onSettled)
     {
         Canvas.ForceUpdateCanvases();
         yield return null;
-        yield return sequence.PlaySubset(requests);
+        yield return sequence.PlaySubset(requests, LandingCenterDeg, onSettled);
         this.refreshDealRoutine = null;
-        if (onComplete != null) {
-            onComplete();
-        }
+        RefreshHandEdges();
     }
 
     private void refreshPokerType(BarrierDealType type, Miscalculation.Motion.Card.CardDealSequence sequence) {
         int remain = type == BarrierDealType.npc
             ? BarrierDataMgr.Instance.getRefreshNpcPokerNum()
             : BarrierDataMgr.Instance.getRefreshPlayerPokerNum();
-        if (remain <= 0 || sequence == null) {
+        if (remain <= 0 || sequence == null || grabbedHand) {
             return;
         }
         //上一轮发牌动画没结束前不重复触发，避免同一张牌被两条动画同时控制。
@@ -693,23 +924,15 @@ public class BarrierView : MonoBehaviour, IBaseView
         //记录重发前的牌引用，重发后引用变化的槽位才是真正从牌堆补到的新牌。
         List<IPoker> oldPokers = new List<IPoker>(BarrierDataMgr.Instance.getPokers(type));
 
+        // 通过次数与忙碌检查后才解配。重发排重新绑定，另一排只退色、回原位。
+        ClearPair();
+        hoveredHand = suppressHover = null;
+        // 重发公共牌时旧标题立即隐藏，不要先闪一次解配后的基础名。
+        RefreshHeaders(type == BarrierDealType.player);
+        RefreshHandEdges();
         GameReqMgr.Instance.requestRefreshPoker(type);
         GameMessage.Instance.setHandleMessageComplete();
-
-        //重新读取重发后的牌数据并刷新界面（重发只替换未匹配的牌，已匹配的牌保留）
         this.initDealCards(sequence, type);
-
-        //loadPokerRes 会重置选中态，已匹配的牌需要恢复选中框并留在原位。
-        if (BarrierDataMgr.Instance.getState() == BarrierState.matchPoker)
-        {
-            int matchPoint = type == BarrierDealType.npc
-                ? BarrierDataMgr.Instance.getMatchPointA()
-                : BarrierDataMgr.Instance.getMatchPointB();
-            GameObject matchedPoker = this.getDealCard(sequence, matchPoint);
-            if (matchedPoker != null) {
-                this.setPokerSelected(matchedPoker, true);
-            }
-        }
 
         if (type == BarrierDealType.npc) {
             this.showRefreshNpcPokerNum();
@@ -721,7 +944,7 @@ public class BarrierView : MonoBehaviour, IBaseView
         if (sequence.player == null || sequence.stage == null) {
             this.setCardPosition(sequence);
             if (type == BarrierDealType.npc) {
-                this.setModePokerSuit();
+                ShowTableTitles();
             }
             return;
         }
@@ -730,17 +953,14 @@ public class BarrierView : MonoBehaviour, IBaseView
             this.collectRefreshDealRequests(sequence, type, oldPokers);
         if (requests.Count == 0) {
             if (type == BarrierDealType.npc) {
-                this.setModePokerSuit();
+                ShowTableTitles();
             }
             return;
         }
 
-        this.refreshDealRoutine = this.StartCoroutine(this.playRefreshDeal(sequence, requests, () => {
-            //公共牌落位后再刷新花色与标题，避免提前把新牌的信息显示出来。
-            if (type == BarrierDealType.npc) {
-                this.setModePokerSuit();
-            }
-        }));
+        Action<int> onSettled = null;
+        if (type == BarrierDealType.npc) onSettled = ShowDealtTitle;
+        this.refreshDealRoutine = this.StartCoroutine(this.playRefreshDeal(sequence, requests, onSettled));
     }
 
     public void onRefreshNpcPokerClick()
@@ -762,7 +982,7 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     public void onSureClick(int index)
     {
-        if (InputLocked) return;
+        if (InputLocked || grabbedHand) return;
         int queued = GameMessage.Instance.getMsgCount();
         GameReqMgr.Instance.requestSurePoker();
         // 未完成配对时原请求直接返回，没有退出消息，不可锁住关卡。

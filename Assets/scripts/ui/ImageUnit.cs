@@ -187,29 +187,40 @@ public class ImageUnit
         return str;
     }
 
-    public static void loadModeTitle(GameObject title,IPoker poker)
+    // 每行对应一种公共牌花色。列依次为未组合、黑桃、红桃、梅花、方块。花色顺序与枚举数值不同。
+    private static readonly string[,] ModeTitles =
     {
-        if (title == null || poker == null)
-        {
-            return;
-        }
+        { "牌局", "棘手牌局", "休闲对局", "悬赏挑战", "混乱对战" },
+        { "休整", "激进疗法", "深度休憩", "额外津贴", "命运补给" },
+        { "黑市", "武力折扣", "血色交易", "黄金商行", "黑市竞拍" },
+        { "奇遇", "暴力搜掠", "亡命探秘", "付费情报", "星光轶闻" }
+    };
 
-        string str = "";
-        switch (poker.getSuit())
+    private static int TitleSuitIndex(PokerSuit suit)
+    {
+        switch (suit)
         {
-            case PokerSuit.diamond:
-                str = "奇遇";
-                break;
-            case PokerSuit.heart:
-                str = "休整";
-                break;
-            case PokerSuit.spade:
-                str = "正面冲突";
-                break;
-            case PokerSuit.club:
-                str = "兑换";
-                break;
+            case PokerSuit.spade:   return 0;
+            case PokerSuit.heart:   return 1;
+            case PokerSuit.club:    return 2;
+            case PokerSuit.diamond: return 3;
+            default:                return -1;
         }
-        title.GetComponent<UnityEngine.UI.Text>().text = str;
+    }
+
+    public static string GetModeTitle(PokerSuit publicSuit, PokerSuit? handSuit = null)
+    {
+        int row = TitleSuitIndex(publicSuit);
+        if (row < 0) return string.Empty;
+        int column = handSuit.HasValue ? TitleSuitIndex(handSuit.Value) + 1 : 0;
+        return ModeTitles[row, column];
+    }
+
+    public static void loadModeTitle(GameObject title, IPoker poker, IPoker hand = null)
+    {
+        if (!title) return;
+        var label = title.GetComponent<UnityEngine.UI.Text>();
+        string text = poker == null ? string.Empty : GetModeTitle(poker.getSuit(), hand?.getSuit());
+        if (label.text != text) label.text = text;
     }
 }
