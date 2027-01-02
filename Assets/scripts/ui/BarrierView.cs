@@ -402,7 +402,6 @@ public class BarrierView : MonoBehaviour, IBaseView
             var card = levelDealPublic.cards[i].motionRoot;
             header.SetPositionAndRotation(card.position, card.rotation);
             SetSuit(header.Find("modeTitle/modeImage"), poker);
-            ImageUnit.loadModeTitle(header.Find("modeTitle/modeTitle").gameObject, poker);
             SetSuit(header.Find("matchImage/matchImageA"), poker);
             header.gameObject.SetActive(true);
         }
@@ -452,7 +451,10 @@ public class BarrierView : MonoBehaviour, IBaseView
             var header = column.Find("cardHeader");
             var dual = header.Find("matchImage");
             var hand = preview ? grabbedHand : confirmed ? pairedHand : null;
-            if (hand) SetSuit(dual.Find("matchImageB"), hand.Card.getPoker());
+            // 名称和花色共用当前列的展示对象。预览、恢复旧组合、读档和重发均从这里刷新。
+            var handPoker = hand ? hand.Card.getPoker() : null;
+            ImageUnit.loadModeTitle(header.Find("modeTitle/modeTitle").gameObject, npc.getPoker(), handPoker);
+            if (handPoker != null) SetSuit(dual.Find("matchImageB"), handPoker);
             header.Find("modeTitle/modeImage").gameObject.SetActive(!hand);
             dual.gameObject.SetActive(hand);
             column.Find("okBtn").gameObject.SetActive(confirmed);
