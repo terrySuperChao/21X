@@ -98,7 +98,6 @@ public class BarrierView : MonoBehaviour, IBaseView
                 GameMessage.Instance.setHandleMessageComplete();
                 this.hideDealCards(this.levelDealPublic);
                 this.hideDealCards(this.levelDealHand);
-                this.bindOptionalConsole();
                 break;
             case BarrierState.fillPoker:
                 GameReqMgr.Instance.requestFillPoker();
@@ -109,15 +108,14 @@ public class BarrierView : MonoBehaviour, IBaseView
         this.initDealCards(this.levelDealHand, BarrierDealType.player);
 
         if (state == BarrierState.startPoker) {
-            RememberRow(levelDealPublic);
-            RememberRow(levelDealHand);
+            // 控制台会同步启动协程。牌面绑定完成后再为六张牌生成本局落点。
+            this.bindOptionalConsole();
         } else {
             if (openingSave)
             {
-                // 每次启动只为画面取一次新种子，不推进玩法随机数，也不触发发牌请求。
-                string seed = Guid.NewGuid().ToString("N");
-                RememberRow(levelDealPublic, seed + ":public");
-                RememberRow(levelDealHand, seed + ":hand");
+                // 重启后只生成这次的落位，不重播发牌。同次运行继续时直接使用缓存。
+                PrepareRow(levelDealPublic, false);
+                PrepareRow(levelDealHand, false);
             }
             this.setCardPosition(this.levelDealPublic);
             this.setCardPosition(this.levelDealHand);
@@ -173,17 +171,19 @@ public class BarrierView : MonoBehaviour, IBaseView
     //先发 3 张公共牌，再发 3 张手牌（各自按 Stage 配置的 sourceAnchor → targetSlots 飞）。
     private IEnumerator playLevelDeal()
     {
+        var publicCards = PrepareRow(levelDealPublic, true);
+        var handCards = PrepareRow(levelDealHand, true);
         Canvas.ForceUpdateCanvases();
         yield return null;
 
         if (this.levelDealPublic != null) {
-            yield return this.levelDealPublic.Play();
+            yield return levelDealPublic.PlaySubset(publicCards, LandingCenterDeg);
         }
 
         this.setModePokerSuit();
 
         if (this.levelDealHand != null) {
-            yield return this.levelDealHand.Play();
+            yield return levelDealHand.PlaySubset(handCards, LandingCenterDeg);
         }
         this.levelDealRoutine = null;
     }
@@ -279,23 +279,34 @@ public class BarrierView : MonoBehaviour, IBaseView
 
     private Landing[] Landings(CardDealSequence row) => row == levelDealPublic ? publicLandings : handLandings;
 
-    private void RememberRow(CardDealSequence row, string seed = null)
+    // 只平移关卡的落地范围。JSON 仍是单侧偏转幅度，拖动与配对不加此角度。
+    private const float LandingCenterDeg = 6f;
+
+    private CardDealRequest[] PrepareRow(CardDealSequence row, bool animate)
     {
+        if (!row || row.cards == null) return null;
         var poses = Landings(row);
         Array.Clear(poses, 0, poses.Length);
-        if (!row || row.stage == null || !row.stage.coordinateRoot) return;
-        // 不传恢复种子时与 CardDealSequence.Play 的首发种子完全一致。
-        string prefix = seed ?? row.stage.coordinateRoot.name;
-        for (int i = 0; i < row.cards.Length && i < poses.Length; i++)
-            RememberLanding(row, i, prefix + ":" + i);
+        int count = Mathf.Min(row.cards.Length, poses.Length);
+        var requests = animate ? new CardDealRequest[count] : null;
+        for (int i = 0; i < count; i++)
+        {
+            var request = PrepareLanding(row, i);
+            if (animate) requests[i] = request;
+        }
+        return requests;
     }
 
-    private void RememberLanding(CardDealSequence row, int index, string seed)
+    private CardDealRequest PrepareLanding(CardDealSequence row, int index)
     {
+        // 每张新牌独立取样。动画与续局共用同一种子，不消耗玩法随机序列。
+        var card = row.cards[index];
+        string seed = Guid.NewGuid().ToString("N");
+        var request = new CardDealRequest(card, index, seed);
         var poses = Landings(row);
-        if (index >= poses.Length || !row.player) return;
-        var poker = row.cards[index].GetComponent<BarrierPoker>().getPoker();
-        if (poker == null || poker.getValue() == 0) return;
+        if (index >= poses.Length || !row.player || !card) return request;
+        var poker = card.GetComponent<BarrierPoker>().getPoker();
+        if (poker == null || poker.getValue() == 0) return request;
 
         // 在发牌前取同一次 LevelDeal 的最终散落量。即使发牌途中离场，也不会记下半空中的位置。
         var drift = CardMotionPlayer.SampleLandingDrift(seed);
@@ -304,8 +315,9 @@ public class BarrierView : MonoBehaviour, IBaseView
         poses[index] = new Landing {
             poker = poker, value = poker.getValue(), chapter = data.getChapterId(), level = data.getBarrierId(),
             offset = new Vector2(drift.x * land.scatterXPx, -drift.y * land.scatterYPx),
-            angle = -drift.z * land.rotationJitterDeg
+            angle = LandingCenterDeg - drift.z * land.rotationJitterDeg
         };
+        return request;
     }
 
     private void setCardPosition(Miscalculation.Motion.Card.CardDealSequence sequence) {
@@ -736,11 +748,7 @@ public class BarrierView : MonoBehaviour, IBaseView
             // 只收起被换掉的公共牌标题，不提前显示新牌信息，也不打断已配对列。
             if (type == BarrierDealType.npc)
                 modeContainer.transform.GetChild(i).Find("cardHeader").gameObject.SetActive(false);
-            // 沿用 PlaySubset 的默认种子。新页面里的实例编号不同，必须用本次重发的编号。
-            var card = sequence.cards[i];
-            string seed = sequence.stage.coordinateRoot.name + ":slot:" + i + ":card:" + card.GetInstanceID();
-            RememberLanding(sequence, i, seed);
-            requests.Add(new CardDealRequest(card, i, seed));
+            requests.Add(PrepareLanding(sequence, i));
         }
         return requests;
     }
@@ -752,7 +760,7 @@ public class BarrierView : MonoBehaviour, IBaseView
     {
         Canvas.ForceUpdateCanvases();
         yield return null;
-        yield return sequence.PlaySubset(requests);
+        yield return sequence.PlaySubset(requests, LandingCenterDeg);
         this.refreshDealRoutine = null;
         if (onComplete != null) {
             onComplete();

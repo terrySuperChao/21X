@@ -56,6 +56,10 @@ namespace Miscalculation.Motion.Card
         /// and one hand slot after a level is consumed. Requests are played in list order.
         /// </summary>
         public IEnumerator PlaySubset(IReadOnlyList<CardDealRequest> requests)
+            => PlaySubset(requests, 0f);
+
+        /// <summary>Target rotation is the centre of landing jitter, independent of take-off and slot transforms.</summary>
+        public IEnumerator PlaySubset(IReadOnlyList<CardDealRequest> requests, float targetRotation)
         {
             if (!player || stage == null || requests == null) yield break;
             for (int i = 0; i < requests.Count; i++)
@@ -66,7 +70,8 @@ namespace Miscalculation.Motion.Card
                     request.card,
                     start,
                     target,
-                    ResolveSeed(request.card, request.targetSlotIndex, request.landingSeed));
+                    ResolveSeed(request.card, request.targetSlotIndex, request.landingSeed),
+                    targetRotation);
                 yield return WaitDealGap();
             }
         }
@@ -78,7 +83,7 @@ namespace Miscalculation.Motion.Card
                 && stage.TryResolve(targetSlotIndex, out start, out target);
         }
 
-        IEnumerator PlayResolved(CardView card, Vector2 start, Vector2 target, string landingSeed)
+        IEnumerator PlayResolved(CardView card, Vector2 start, Vector2 target, string landingSeed, float targetRotation = 0f)
         {
             card.gameObject.SetActive(true);
             card.ShowBack();
@@ -89,7 +94,7 @@ namespace Miscalculation.Motion.Card
                 playerSide,
                 revealFace,
                 card.ShowFace,
-                0f,
+                targetRotation,
                 landingSeed,
                 null,
                 card.impactVisual);
